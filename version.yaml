@@ -1,5 +1,5 @@
 # run: publish this version as a GitHub release when it reaches main and passes CI.
-run: false
+run: true
 version: "1.0.0"
 description: |
   The first release: link your Minecraft account to HungerNet with `/link`, leaderboards and
