@@ -1,0 +1,37 @@
+plugins {
+    id 'java'
+}
+
+// Java 21 toolchain and bytecode (root build.gradle): common runs on every target.
+
+repositories {
+    mavenCentral()
+}
+
+// The config template is bundled at /autogen/config.yaml and copied when the file is missing.
+tasks.processResources {
+    from(rootProject.file("autogen/HungerSMPLink")) {
+        into "autogen"
+    }
+}
+
+dependencies {
+    // SnakeYAML is bundled into the universal jar (Minecraft does not ship it; on Paper the
+    // server's own copy takes precedence). Gson and Log4j are provided by every server.
+    implementation 'org.yaml:snakeyaml:2.3'
+    compileOnly 'com.google.code.gson:gson:2.10.1'
+    compileOnly 'org.apache.logging.log4j:log4j-api:2.25.1'
+
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        events "failed"
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}

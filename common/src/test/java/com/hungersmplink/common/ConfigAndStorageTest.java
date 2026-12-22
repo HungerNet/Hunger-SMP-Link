@@ -1,0 +1,98 @@
+package com.hungersmplink.common;
+
+import com.hungersmplink.common.api.PlayerState;
+import com.hungersmplink.common.message.LinkMessage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ConfigAndStorageTest {
+
+    private static final String TOKEN = "hnmc_0123456789abcdefghijABCDEFGHIJ-_";
+
+    @TempDir
+    Path folder;
+
+    private Config load(String yaml) throws IOException {
+        Files.writeString(folder.resolve("config.yaml"), yaml);
+        return Config.load(folder);
+    }
+
+    @Test
+    void theTemplateIsTheDefaults() throws IOException {
+        assertEquals(Config.defaults(), Config.load(folder.resolve("new")));
+        assertTrue(Files.readString(folder.resolve("new/config.yaml")).contains("smplink setup"));
+        assertEquals(Config.defaults(), load(""));
+    }
+
+    @Test
+    void readsAndLimitsValues() throws IOException {
+        Config config = load("api-url: https://api.example.com/api/v1/\nreport-seconds: 5\nstatistics: false\ndebug: true\n");
+        assertEquals("https://api.example.com/api/v1", config.apiUrl().toString());
+        assertEquals(30, config.reportSeconds());
+        assertFalse(config.statistics());
+        assertTrue(config.debug());
+        assertEquals(120, load("report-seconds: 9000").reportSeconds());
+    }
+
+    @Test
+    void theTokenOnlyTravelsEncrypted() throws IOException {
+        for (String local : List.of("http://localhost:8000/api/v1", "http://127.0.0.1:8000", "http://[::1]:8000")) {
+            assertEquals(local, load("api-url: \"" + local + "\"").apiUrl().toString());
+        }
+        for (String bad : List.of("http://api.hungernet.dev/api/v1", "ftp://x", "api.hungernet.dev", "https://", "http://localhost.evil.com",
+                "https://user:pw@api.hungernet.dev", "not a url", "https://x/?a=b")) {
+            assertThrows(IOException.class, () -> load("api-url: \"" + bad + "\""), bad);
+        }
+    }
+
+    @Test
+    void brokenFilesAreExplained() {
+        for (String bad : List.of("a: [", "- a\n- b", "report-seconds: soon", "!!java.net.URL [\"http://x\"]")) {
+            IOException error = assertThrows(IOException.class, () -> load(bad), bad);
+            assertFalse(error.getMessage().contains("\n"), error.getMessage());
+        }
+    }
+
+    @Test
+    void theTokenIsKeptPrivate() throws IOException {
+        Storage storage = new Storage(folder);
+        assertNull(storage.token());
+        storage.saveToken(TOKEN);
+        assertEquals(TOKEN, storage.token());
+        if (FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.resolve("storage/token"))));
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(folder.resolve("storage"))));
+        }
+        try (var files = Files.list(folder.resolve("storage"))) {
+            assertEquals(1, files.count()); // no temporary files left
+        }
+        Files.writeString(folder.resolve("storage/token"), "garbage");
+        assertNull(storage.token());
+        storage.deleteToken();
+        storage.deleteToken();
+    }
+
+    @Test
+    void messagesReadWithoutColours() {
+        assertEquals("Hunger SMP Link » Status", LinkMessage.header("Status").plain());
+        assertEquals("  • Your code  BCDF-2345", LinkMessage.detail("Your code", "BCDF-2345").plain());
+        assertEquals("  › /unlink  undo the link", LinkMessage.usage("/unlink", "undo the link").plain());
+        assertEquals("https://hungernet.dev", LinkMessage.link("x", "https://hungernet.dev").segments().getLast().url());
+        assertNull(LinkMessage.link("x", "javascript:alert(1)").segments().getLast().url());
+        assertEquals("@alex", new PlayerState(false, "alex", "Alex").account());
+        assertEquals("Alex P (@alex)", new PlayerState(false, "alex", "Alex P").account());
+    }
+}

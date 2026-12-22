@@ -1,0 +1,35 @@
+name: HungerSMPLink
+description: Links Minecraft accounts to HungerNet and sends statistics to hungersmp.com.
+author: iFamished
+website: https://hungersmp.com
+
+main: com.hungersmplink.paper.HungerSMPLinkPlugin
+version: ${version}
+# Oldest supported version: newer servers accept it, older ones refuse the plugin.
+api-version: '1.21.11'
+# Nothing here touches the world, so there is nothing to schedule on a region.
+folia-supported: true
+
+prefix: HungerSMPLink
+
+commands:
+  link:
+    description: Link your HungerNet account, or choose whether your statistics are shown
+    usage: /link [status|hide|show]
+    permission: hungersmplink.link
+  unlink:
+    description: Undo the link with your HungerNet account
+    usage: /unlink
+    permission: hungersmplink.link
+  smplink:
+    description: Set up Hunger SMP Link (server console only)
+    usage: /smplink <help|status|setup|sync|reload|forget>
+    permission: hungersmplink.admin
+
+permissions:
+  hungersmplink.link:
+    description: Use /link and /unlink
+    default: true
+  hungersmplink.admin:
+    description: See /smplink (it still only runs on the server console)
+    default: op

@@ -1,0 +1,188 @@
+name: Build, test & release
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # setup-java exports JAVA_HOME_<n>_X64; let Gradle toolchains use both JDKs
+  # (Java 21: common, paper, fabric:mc1_21 and the tests; Java 25 reads Minecraft 26 for fabric:mc26).
+  GRADLE_TOOLCHAINS: -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_21_X64,JAVA_HOME_25_X64 -Dorg.gradle.java.installations.auto-download=false
+
+jobs:
+  test:
+    name: Unit tests (common)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        run: ./gradlew :common:test -Plink.commonOnly --no-daemon --stacktrace $GRADLE_TOOLCHAINS
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: common/build/reports/tests/
+
+  build:
+    name: Build the universal jar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: |
+          export GRADLE_OPTS="-Dorg.gradle.jvmargs=-Xmx6g"
+          ./gradlew build --no-daemon --stacktrace $GRADLE_TOOLCHAINS
+
+      - name: Stage jar with its release metadata
+        run: |
+          mkdir -p staged
+          cp build/libs/HungerSMPLink-*.jar build/libs/target.json staged/
+          ls -l staged
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-jar
+          path: staged/
+          if-no-files-found: error
+
+  boot:
+    name: Boot ${{ matrix.server }} ${{ matrix.minecraft }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every entry of hungersmplink.minecraftVersions (gradle.properties) on every server
+        # that publishes it. All cells test the same universal jar.
+        server: [paper, purpur, folia, fabric]
+        minecraft: [1.21.11, 26.1.2, "26.2", "26.3", "26.4", "26.4.1"]
+        exclude:
+          # Folia has no 26.4.x build yet.
+          - server: folia
+            minecraft: "26.4"
+          - server: folia
+            minecraft: "26.4.1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        if: matrix.minecraft == '1.21.11' || matrix.minecraft == '26.1.2'
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: universal-jar
+          path: jar/
+
+      - name: Boot test (real server, console, and a player where the client library knows the version)
+        env:
+          MINECRAFT: ${{ matrix.minecraft }}
+          # PaperMC asks automated downloads to say who they are.
+          BOOT_TEST_USER_AGENT: hungersmplink-ci (${{ github.server_url }}/${{ github.repository }})
+        run: |
+          JAVA="$JAVA_HOME_25_X64/bin/java"
+          if [ "$MINECRAFT" = "1.21.11" ]; then JAVA="$JAVA_HOME_21_X64/bin/java"; fi
+          PLAYER=()
+          if [ "$MINECRAFT" = "1.21.11" ] || [ "$MINECRAFT" = "26.1.2" ]; then
+            npm ci --prefix ci/player --ignore-scripts --no-audit --no-fund
+            PLAYER=(--player ci/player/index.mjs)
+          fi
+          python ci/boot_test.py --loader ${{ matrix.server }} --minecraft "$MINECRAFT" \
+            --jar "$(ls jar/HungerSMPLink-*.jar | head -1)" --java "$JAVA" "${PLAYER[@]}"
+
+      - name: Server console
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: console-${{ matrix.server }}-${{ matrix.minecraft }}
+          path: boot-server/console.log
+
+  publish:
+    name: Publish the release
+    runs-on: ubuntu-latest
+    needs: [test, build, boot]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version.yaml
+        id: version
+        run: |
+          pip install pyyaml
+          python3 - <<'PY'
+          import os, yaml
+
+          with open("version.yaml", encoding="utf-8") as file:
+              data = yaml.safe_load(file)
+          version = str(data["version"])
+          with open("release-notes.md", "w", encoding="utf-8") as notes:
+              notes.write(data.get("description", ""))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"run={str(bool(data.get('run'))).lower()}", file=output)
+              print(f"version={version}", file=output)
+              print(f"prerelease={'true' if '-' in version else 'false'}", file=output)
+          PY
+
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.run == 'true'
+        with:
+          name: universal-jar
+          path: release/
+
+      - name: Create the GitHub release
+        if: steps.version.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already published"
+            exit 0
+          fi
+          gh release create "v$VERSION" release/HungerSMPLink-*.jar --target "$GITHUB_SHA" \
+            --title "Hunger SMP Link $VERSION" --notes-file release-notes.md --prerelease="$PRERELEASE"

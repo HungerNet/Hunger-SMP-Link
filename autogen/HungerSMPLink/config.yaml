@@ -1,0 +1,22 @@
+# Hunger SMP Link.
+#
+# The server's token is not in here: create one under Admin > Minecraft on admin.hungernet.dev
+# and run `smplink setup <token>` on the server console. Changes to this file apply after
+# `smplink reload`.
+#
+# api-url:
+#   The HungerNet API. Must be https:// (http:// is only accepted for localhost), because the
+#   server's token is sent with every request.
+# report-seconds:
+#   How often the player count and changed statistics are sent, 30 to 120.
+# statistics:
+#   Send players' statistics (play time, kills, deaths, ...) for the leaderboards and player
+#   pages. Players can hide theirs with `/link hide`. With false only the player count is sent;
+#   linking works either way.
+# debug:
+#   Log every request (never the token).
+
+api-url: https://api.hungernet.dev/api/v1
+report-seconds: 60
+statistics: true
+debug: false

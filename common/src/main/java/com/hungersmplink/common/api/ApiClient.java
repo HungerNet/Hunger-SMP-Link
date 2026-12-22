@@ -1,0 +1,191 @@
+package com.hungersmplink.common.api;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.hungersmplink.common.stats.PlayerStatistics;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * HungerNet's API for Minecraft servers ({@code /minecraft/bridge}). All calls wait for the
+ * answer, so they belong on the mod's own threads, never on a server thread.
+ *
+ * <p>Redirects are not followed: the token only ever goes to the configured address.
+ */
+public final class ApiClient implements AutoCloseable {
+
+    private static final Gson GSON = new Gson();
+    private static final Duration TIMEOUT = Duration.ofSeconds(10);
+
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            // The default asks servers without HTTPS to switch to HTTP/2, which the API's own server refuses.
+            .version(HttpClient.Version.HTTP_1_1)
+            .build();
+    private final URI base;
+    private final String token;
+    private final String userAgent;
+    private final Consumer<String> debug;
+
+    /** @param debug receives a line per request, or null */
+    public ApiClient(URI base, String token, String userAgent, Consumer<String> debug) {
+        this.base = base;
+        this.token = token;
+        this.userAgent = userAgent;
+        this.debug = debug;
+    }
+
+    /** Sends the report and returns the server's name on HungerNet. */
+    public String report(ServerReport report) throws ApiException {
+        JsonObject body = new JsonObject();
+        body.addProperty("online", report.online());
+        body.addProperty("max_players", report.maxPlayers());
+        body.addProperty("platform", clip(report.platform()));
+        body.addProperty("minecraft_version", clip(report.minecraftVersion()));
+        body.addProperty("mod_version", clip(report.modVersion()));
+        JsonArray players = new JsonArray();
+        for (PlayerReport player : report.players()) players.add(json(player));
+        body.add("players", players);
+        return text(call("POST", "/report", body), "server", "HungerNet");
+    }
+
+    public LinkCode linkCode(UUID player, String name) throws ApiException {
+        JsonObject body = new JsonObject();
+        body.addProperty("uuid", player.toString());
+        body.addProperty("name", name);
+        JsonObject answer = call("POST", "/link-codes", body);
+        JsonElement seconds = answer.get("expires_seconds");
+        return new LinkCode(text(answer, "code", ""), text(answer, "url", ""),
+                seconds != null && seconds.isJsonPrimitive() ? seconds.getAsLong() : 600);
+    }
+
+    public PlayerState player(UUID player) throws ApiException {
+        return state(call("GET", "/players/" + player, null));
+    }
+
+    public PlayerState setHidden(UUID player, String name, boolean hidden) throws ApiException {
+        JsonObject body = new JsonObject();
+        body.addProperty("name", name);
+        body.addProperty("hidden", hidden);
+        return state(call("PUT", "/players/" + player + "/privacy", body));
+    }
+
+    /** False when the player wasn't linked. */
+    public boolean unlink(UUID player) throws ApiException {
+        try {
+            call("DELETE", "/players/" + player + "/link", null);
+            return true;
+        } catch (ApiException e) {
+            if (e.status() == 404) return false;
+            throw e;
+        }
+    }
+
+    private JsonObject call(String method, String path, JsonObject body) throws ApiException {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/minecraft/bridge" + path))
+                .timeout(TIMEOUT)
+                .header("Authorization", "Bearer " + token)
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("User-Agent", userAgent)
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
+                .build();
+        HttpResponse<String> response;
+        try {
+            response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw new ApiException(ApiException.UNREACHABLE, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(), 0);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(ApiException.UNREACHABLE, "The server is stopping", 0);
+        }
+        if (debug != null) debug.accept(method + " " + path + " -> " + response.statusCode());
+        JsonObject answer = parse(response.body());
+        int status = response.statusCode();
+        if (status / 100 == 2) {
+            if (answer == null) throw new ApiException(ApiException.UNREACHABLE, "The answer isn't from HungerNet's API; check api-url", 0);
+            return answer;
+        }
+        throw new ApiException(status, text(answer, "message", "HTTP " + status), retryAfter(response));
+    }
+
+    private static JsonObject parse(String body) {
+        try {
+            JsonElement parsed = GSON.fromJson(body, JsonElement.class);
+            return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        } catch (JsonParseException e) {
+            return null;
+        }
+    }
+
+    private static long retryAfter(HttpResponse<?> response) {
+        try {
+            return response.headers().firstValue("Retry-After").map(Long::parseLong).orElse(60L);
+        } catch (NumberFormatException e) {
+            return 60L;
+        }
+    }
+
+    private static PlayerState state(JsonObject answer) {
+        boolean hidden = answer.has("hidden") && answer.get("hidden").getAsBoolean();
+        JsonElement account = answer.get("linked_to");
+        if (account == null || !account.isJsonObject()) return new PlayerState(hidden, null, null);
+        JsonObject person = account.getAsJsonObject();
+        return new PlayerState(hidden, text(person, "username", "?"), text(person, "display_name", null));
+    }
+
+    private static String text(JsonObject object, String name, String fallback) {
+        JsonElement value = object == null ? null : object.get(name);
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
+    }
+
+    private static String clip(String value) {
+        return value == null || value.length() <= 32 ? value : value.substring(0, 32);
+    }
+
+    static JsonObject json(PlayerReport player) {
+        JsonObject object = new JsonObject();
+        object.addProperty("uuid", player.uuid().toString());
+        object.addProperty("name", player.name());
+        if (player.firstSeen() != null) object.addProperty("first_seen", player.firstSeen().toString());
+        object.addProperty("last_seen", player.lastSeen().toString());
+        PlayerStatistics statistics = player.statistics();
+        JsonObject stats = new JsonObject();
+        stats.addProperty("play_seconds", statistics.playSeconds());
+        stats.addProperty("deaths", statistics.deaths());
+        stats.addProperty("player_kills", statistics.playerKills());
+        stats.addProperty("mob_kills", statistics.mobKills());
+        stats.addProperty("distance_cm", statistics.distanceCm());
+        stats.addProperty("blocks_mined", statistics.blocksMined());
+        stats.addProperty("jumps", statistics.jumps());
+        stats.addProperty("damage_dealt", statistics.damageDealt());
+        stats.addProperty("items_crafted", statistics.itemsCrafted());
+        stats.add("top_mined", counts(statistics.topMined()));
+        stats.add("top_killed", counts(statistics.topKilled()));
+        object.add("stats", stats);
+        return object;
+    }
+
+    private static JsonObject counts(Map<String, Long> counts) {
+        JsonObject object = new JsonObject();
+        counts.forEach(object::addProperty);
+        return object;
+    }
+
+    @Override
+    public void close() {
+        http.shutdownNow();
+    }
+}

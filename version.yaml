@@ -1,0 +1,7 @@
+# run: publish this version as a GitHub release when it reaches main and passes CI.
+run: false
+version: "1.0.0"
+description: |
+  The first release: link your Minecraft account to HungerNet with `/link`, leaderboards and
+  player pages on hungersmp.com, and the live player count. One jar for Paper, Purpur, Folia and
+  Fabric on Minecraft 1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.

@@ -1,0 +1,103 @@
+# Hunger SMP Link
+
+Connects the Hunger SMP Minecraft server to [HungerNet](https://hungernet.dev):
+
+* **Account linking.** A player types `/link`, clicks the message, and their Minecraft account
+  belongs to their HungerNet account.
+* **Leaderboards and player pages** on [hungersmp.com](https://hungersmp.com/leaderboards), from
+  the statistics Minecraft already keeps. Players can take theirs down with `/link hide`.
+* **The live player count** and its history on [hungersmp.com/players](https://hungersmp.com/players).
+
+It's a server-side **Paper / Purpur / Folia** plugin and **Fabric** mod in one jar. Players
+install nothing.
+
+## Supported platforms
+
+| Minecraft | Paper / Purpur | Folia | Fabric (Loader ≥ 0.19.2, no Fabric API needed) | Java |
+|---|---|---|---|---|
+| 1.21.11 | ✅ | ✅ | ✅ | 21+ |
+| 26.1.2 | ✅ | ✅ | ✅ | 25+ |
+| 26.2 | ✅ | ✅ (Folia beta) | ✅ | 25+ |
+| 26.3 | ✅ | ✅ (Folia alpha) | ✅ | 25+ |
+| 26.4, 26.4.1 | ✅ | ⏳ | ✅ | 25+ |
+
+**One jar for everything**: the same `HungerSMPLink-<version>.jar` goes into `plugins/` on
+Paper, Purpur and Folia, and into `mods/` on Fabric. Every cell is boot-tested in CI on a real
+server with that one jar (see [BUILDING.md](BUILDING.md#ci)); ⏳ = Folia has not published that
+version yet.
+
+## Setting it up
+
+1. Download the jar from the [releases](https://github.com/HungerNet/Hunger-SMP-Link/releases),
+   put it into `plugins/` or `mods/`, and start the server.
+2. On [admin.hungernet.dev](https://admin.hungernet.dev/minecraft), open **Minecraft** and create a
+   token for the server. It is shown once.
+3. Run the command it gives you in the **server console**:
+
+   ```text
+   > smplink setup hnmc_…
+   Hunger SMP Link » Set up
+     ✔ Saved the token
+     • Connecting; the result is in the log in a moment, or run smplink status
+   [HungerSMPLink] Connected to HungerNet as Hunger SMP
+   ```
+
+The first report after that includes everyone who ever played there, so the leaderboards start
+complete.
+
+## Commands
+
+For players (permission `hungersmplink.link` on Paper, everyone by default):
+
+| Command | Does |
+|---|---|
+| `/link` | Shows a link and a code that work for ten minutes. When already linked, shows to whom |
+| `/link status` | Shows the linked account, and whether the statistics are public |
+| `/link hide` | Deletes the player's statistics from the website and stops sending them |
+| `/link show` | Sends them again |
+| `/unlink` | Undoes the link |
+
+For the **server console** (also RCON; never players or command blocks):
+
+| Command | Does |
+|---|---|
+| `smplink status` | What it's connected to, and what was sent |
+| `smplink setup <token>` | Connects with a token from the admin app |
+| `smplink sync` | Sends everyone's statistics again |
+| `smplink reload` | Reads `config.yaml` again |
+| `smplink forget` | Deletes the token from this server |
+
+## Configuration
+
+`plugins/HungerSMPLink/config.yaml` or `config/HungerSMPLink/config.yaml`, explained in the file:
+
+```yaml
+api-url: https://api.hungernet.dev/api/v1
+report-seconds: 60      # 30 to 120
+statistics: true        # false: only the player count; linking works either way
+debug: false            # logs every request, never the token
+```
+
+## What it sends, and what it doesn't
+
+The server only makes requests; nothing listens, so no port has to be opened.
+
+| When | What |
+|---|---|
+| Every minute | How many players are online, the player limit, the server software and versions |
+| With it, for players whose numbers changed | Name, UUID, when they first and last played, and totals from Minecraft's own statistics: time played, deaths, kills, distance, blocks mined, jumps, damage dealt, items crafted, and the most mined blocks and killed mobs |
+| On `/link`, `/link hide`, `/unlink` | The player's name and UUID |
+
+It never sends chat, positions, inventories or IP addresses. For someone who last played so long
+ago that the server forgot their name, it asks Mojang.
+
+The token is as good as the server's word for who a player is, so treat it like a password. It's
+kept in `storage/token` (readable by the server's user only) and never written to the log. If it
+leaks, press **New token** in the admin app: the old one stops working at once.
+
+## Building
+
+See [BUILDING.md](BUILDING.md). Changes: [CHANGELOG.md](CHANGELOG.md). The API it talks to is
+described in HungerNet's platform documentation (`docs/minecraft.md`).
+
+License: [GPL-3.0](LICENSE).

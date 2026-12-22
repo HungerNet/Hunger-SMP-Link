@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.hungersmplink.fabric.mixin",
+  "plugin": "com.hungersmplink.fabric.mixin.MinecraftVersionMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "MinecraftServerMixin",
+    "CommandSourceStackAccessor",
+    "CommandsMixin",
+    "VanillaCommandsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

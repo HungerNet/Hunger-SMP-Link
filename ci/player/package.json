@@ -1,0 +1,8 @@
+{
+  "name": "hungersmplink-boot-test-player",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "minecraft-protocol": "1.68.0"
+  }
+}

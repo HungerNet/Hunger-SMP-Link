@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "hungersmplink",
+  "version": "${version}",
+  "name": "Hunger SMP Link",
+  "description": "Links Minecraft accounts to HungerNet and sends statistics to hungersmp.com",
+  "authors": ["iFamished"],
+  "contact": {
+    "homepage": "https://hungersmp.com",
+    "sources": "https://github.com/HungerNet/Hunger-SMP-Link"
+  },
+  "license": "GPL-3.0-only",
+  "icon": "icon.png",
+  "environment": "server",
+  "jars": ${jars},
+  "depends": {
+    "fabricloader": ">=0.19.2",
+    "minecraft": ${minecraft},
+    "java": ">=21",
+    "hungersmplink_runtime": "*"
+  }
+}
