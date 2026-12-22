@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -17,9 +18,12 @@ final class FakePlatform implements Platform {
 
     final Path folder;
     final Map<UUID, String> online = new ConcurrentHashMap<>();
+    final Set<UUID> vanished = ConcurrentHashMap.newKeySet();
     final Map<UUID, String> remembered = new ConcurrentHashMap<>();
     final List<String> chat = new CopyOnWriteArrayList<>();
     final List<LinkMessage> messages = new CopyOnWriteArrayList<>();
+    /** What everyone was shown. */
+    final List<LinkMessage> broadcasts = new CopyOnWriteArrayList<>();
 
     FakePlatform(Path folder) throws IOException {
         this.folder = folder;
@@ -44,7 +48,7 @@ final class FakePlatform implements Platform {
 
     @Override
     public Online online() {
-        return new Online(online.size(), 50, Map.copyOf(online));
+        return new Online(online.size() - vanished.size(), 50, Map.copyOf(online), Set.copyOf(vanished));
     }
 
     @Override
@@ -66,6 +70,11 @@ final class FakePlatform implements Platform {
     public void send(UUID player, List<LinkMessage> lines) {
         messages.addAll(lines);
         lines.forEach(line -> chat.add(line.plain().strip()));
+    }
+
+    @Override
+    public void broadcast(LinkMessage message) {
+        broadcasts.add(message);
     }
 
     boolean said(String text) {

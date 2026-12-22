@@ -47,8 +47,7 @@ public final class ApiClient implements AutoCloseable {
         this.debug = debug;
     }
 
-    /** Sends the report and returns the server's name on HungerNet. */
-    public String report(ServerReport report) throws ApiException {
+    public ReportAnswer report(ServerReport report) throws ApiException {
         JsonObject body = new JsonObject();
         body.addProperty("online", report.online());
         body.addProperty("max_players", report.maxPlayers());
@@ -58,7 +57,8 @@ public final class ApiClient implements AutoCloseable {
         JsonArray players = new JsonArray();
         for (PlayerReport player : report.players()) players.add(json(player));
         body.add("players", players);
-        return text(call("POST", "/report", body), "server", "HungerNet");
+        JsonObject answer = call("POST", "/report", body);
+        return new ReportAnswer(text(answer, "server", "HungerNet"), Milestone.read(answer.get("milestones")));
     }
 
     public LinkCode linkCode(UUID player, String name) throws ApiException {
@@ -146,7 +146,7 @@ public final class ApiClient implements AutoCloseable {
         return new PlayerState(hidden, text(person, "username", "?"), text(person, "display_name", null));
     }
 
-    private static String text(JsonObject object, String name, String fallback) {
+    static String text(JsonObject object, String name, String fallback) {
         JsonElement value = object == null ? null : object.get(name);
         return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
     }

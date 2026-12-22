@@ -2,6 +2,7 @@ package com.hungersmplink.paper;
 
 import com.hungersmplink.common.Platform;
 import com.hungersmplink.common.message.LinkMessage;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -11,8 +12,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -36,12 +39,12 @@ final class PaperPlatform implements Platform {
     @Override
     public Online online() {
         Map<UUID, String> names = new HashMap<>();
-        int visible = 0;
+        Set<UUID> vanished = new HashSet<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
             names.put(player.getUniqueId(), player.getName());
-            if (!vanished(player)) visible++;
+            if (vanished(player)) vanished.add(player.getUniqueId());
         }
-        return new Online(visible, Bukkit.getMaxPlayers(), names);
+        return new Online(names.size() - vanished.size(), Bukkit.getMaxPlayers(), names, vanished);
     }
 
     /** The metadata every vanish plugin sets, so the public count doesn't give them away. */
@@ -100,5 +103,12 @@ final class PaperPlatform implements Platform {
         Player online = Bukkit.getPlayer(player);
         if (online == null) return;
         for (LinkMessage message : messages) online.sendMessage(PaperMessages.render(message));
+    }
+
+    /** Player by player: {@code Bukkit.broadcast} would print it on the console too. */
+    @Override
+    public void broadcast(LinkMessage message) {
+        Component line = PaperMessages.render(message);
+        for (Player player : Bukkit.getOnlinePlayers()) player.sendMessage(line);
     }
 }

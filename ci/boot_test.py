@@ -1,6 +1,6 @@
 """Boot a real Minecraft server with the universal jar and check it against a stand-in HungerNet.
 
-    python ci/boot_test.py --loader paper --minecraft 26.3 --jar build/libs/HungerSMPLink-1.0.0.jar \
+    python ci/boot_test.py --loader paper --minecraft 26.3 --jar build/libs/HungerSMPLink-1.1.0.jar \
         --java "$JAVA_HOME_25_X64/bin/java"
 
 Steps: download the server (Paper/Folia: PaperMC Fill API, Purpur: Purpur API, Fabric: Fabric
@@ -15,8 +15,9 @@ Then, over the real server console:
 5. after ``/reload`` the commands still work;
 6. a command block can't run ``smplink`` (it could delete the token);
 7. with ``--player``, a real client (see ci/player) runs /link in the game;
-8. a revoked token is reported once, with what to do about it;
-9. the server stops cleanly, the token is in no log, and only its owner can read its file.
+8. and a second one sees the milestones the first one reaches, but nothing else an answer says;
+9. a revoked token is reported once, with what to do about it;
+10. the server stops cleanly, the token is in no log, and only its owner can read its file.
 
 Requires only the standard library. Exit code 0 = pass.
 """
@@ -92,6 +93,7 @@ class HungerNet(ThreadingHTTPServer):
         self.token = TOKEN
         self.linked: dict[str, str] = {}
         self.codes: dict[str, dict] = {}
+        self.milestones: list = []  # for the next answer to a report
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -135,7 +137,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.removeprefix("/api/v1/minecraft/bridge")
         if (self.command, path) == ("POST", "/report"):
             net.reports.append(body)
-            return self.answer(200, {"server": SERVER_NAME})
+            milestones, net.milestones = net.milestones, []
+            return self.answer(200, {"server": SERVER_NAME, "accepted": len(body["players"]), "milestones": milestones})
         if (self.command, path) == ("POST", "/link-codes"):
             net.codes[body["uuid"]] = body
             return self.answer(201, {"code": "BCDF-2345", "url": "https://account.hungernet.dev/minecraft#code=BCDF-2345",
@@ -308,12 +311,51 @@ def command_block_checks(server: Server) -> None:
     check(True, "a command block can't use /smplink")
 
 
-def player_checks(net: HungerNet, args, port: int) -> None:
-    """A real client joins, runs /link, is linked meanwhile, and runs /unlink."""
-    client = subprocess.Popen(["node", str(args.player), str(port), args.minecraft, "Steve"], stdout=subprocess.PIPE,
+def join(args, port: int, name: str, *options: str) -> tuple[subprocess.Popen, list[str]]:
+    """A client in the game, and what it's told."""
+    client = subprocess.Popen(["node", str(args.player), str(port), args.minecraft, name, *options], stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     chat: list[str] = []
     threading.Thread(target=lambda: chat.extend(iter(client.stdout.readline, "")), daemon=True).start()
+    return client, chat
+
+
+def milestone_checks(server: Server, net: HungerNet, args, port: int, steve: str, steves_chat: list[str]) -> None:
+    """Everyone hears about Steve's milestones, and an odd answer does no harm."""
+    page = "https://hungersmp.com/players/Steve"
+
+    def milestone(player: str, title: str, url: str | None = page) -> dict:
+        return {"uuid": player, "name": "Steve", "title": title, "url": url}
+
+    watcher, chat = join(args, port, "Alex", "watch")
+    try:
+        net.wait_for(lambda: any("joined" in line for line in list(chat)), 60, f"the second client; it said {chat}")
+        net.milestones = [None, "x", {}, {"uuid": "nobody", "title": "nothing"}, milestone(str(VETERAN), "veteran things"),
+                          milestone(steve, "§c100 hours\n\u202eplayed"), milestone(steve, "javascript things", "javascript:alert(1)"),
+                          milestone(steve, "100 km travelled", None), *(milestone(steve, f"thing {i}") for i in range(3, 20))]
+        mark = server.send("smplink sync")
+        server.wait_for(r"Steve reached 100 hours played$", 30, mark)
+        for heard in (chat, steves_chat):
+            net.wait_for(lambda: any("thing 4" in line for line in list(heard)), 15, "the announcement in the game")
+        time.sleep(2)
+        reached = [line for line in list(chat) if "reached" in line]
+        check(len(reached) == 5, f"everyone is told, five at most ({len(reached)})")
+        check("Steve" in reached[0] and "100 hours played" in reached[0] and page in reached[0], "with a link to the player's page")
+        check("javascript things" in reached[1] and "javascript:" not in "".join(chat), "only web addresses are linked")
+        check(not any("veteran things" in line for line in server.lines[mark:]), "a player who isn't on isn't announced")
+        check(sum("reached 100 hours played" in line for line in server.lines[mark:]) == 1, "the console shows it once")
+        net.wait_for(lambda: net.reports[-1]["online"] == 2, 45, "the next report")
+        check(True, "reporting goes on")
+    except SystemExit:
+        print("The second client's chat:\n" + "".join(chat), flush=True)
+        raise
+    finally:
+        watcher.kill()
+
+
+def player_checks(server: Server, net: HungerNet, args, port: int) -> None:
+    """A real client joins, runs /link, is linked meanwhile, and runs /unlink."""
+    client, chat = join(args, port, "Steve")
 
     def said(text: str):
         return lambda: any(text in line for line in list(chat))
@@ -334,6 +376,7 @@ def player_checks(net: HungerNet, args, port: int) -> None:
         check(True, "players can't use /smplink")
         net.wait_for(lambda: any(report["online"] == 1 for report in list(net.reports)), 70, "a report with one player online")
         check(True, "the player is counted")
+        milestone_checks(server, net, args, port, asked["uuid"], chat)
     except SystemExit:
         print("The client's chat:\n" + "".join(chat), flush=True)
         raise
@@ -422,7 +465,7 @@ def main() -> int:
         command_checks(server, args)
         command_block_checks(server)
         if args.player:
-            player_checks(net, args, port)
+            player_checks(server, net, args, port)
         end_checks(server, net, workdir, folder)
         print(f"OK {args.loader} {args.minecraft}", flush=True)
         return 0

@@ -6,6 +6,8 @@ Connects the Hunger SMP Minecraft server to [HungerNet](https://hungernet.dev):
   belongs to their HungerNet account.
 * **Leaderboards and player pages** on [hungersmp.com](https://hungersmp.com/leaderboards), from
   the statistics Minecraft already keeps. Players can take theirs down with `/link hide`.
+* **Milestones.** When a player reaches one, such as 100 hours played or 1,000 mob kills,
+  everyone on the server sees it in the chat, with a link to their page.
 * **The live player count** and its history on [hungersmp.com/players](https://hungersmp.com/players).
 
 It's a server-side **Paper / Purpur / Folia** plugin and **Fabric** mod in one jar. Players
@@ -73,14 +75,18 @@ For the **server console** (also RCON; never players or command blocks):
 
 ```yaml
 api-url: https://api.hungernet.dev/api/v1
-report-seconds: 60      # 30 to 120
-statistics: true        # false: only the player count; linking works either way
-debug: false            # logs every request, never the token
+report-seconds: 60         # 30 to 120
+statistics: true           # false: only the player count; linking works either way
+announce-milestones: true  # tell everyone in the chat when a player reaches one
+debug: false               # logs every request, never the token
 ```
 
 ## What it sends, and what it doesn't
 
-The server only makes requests; nothing listens, so no port has to be opened.
+The server only makes requests; nothing listens, so no port has to be opened. The only thing an
+answer can do unasked is announce milestones: at most five lines of plain text per report, about
+players who are on. Players who hid their statistics aren't announced, nor are those a vanish plugin
+hides on Paper, Purpur or Folia.
 
 | When | What |
 |---|---|

@@ -29,6 +29,8 @@ final class FakeApi implements AutoCloseable {
     volatile int broken;
     /** Refuses reports that include this player. */
     volatile String refusedPlayer;
+    /** The answer's {@code milestones} as JSON; null for an API that doesn't know them yet. */
+    volatile String milestones;
     private final HttpServer server;
 
     FakeApi() throws IOException {
@@ -64,7 +66,8 @@ final class FakeApi implements AutoCloseable {
             if (refusedPlayer != null && request.body().toString().contains(refusedPlayer)) {
                 return new Object[] {422, "{\"message\": \"Invalid\"}"};
             }
-            return new Object[] {200, "{\"server\": \"Hunger SMP\", \"accepted\": " + request.body().getAsJsonArray("players").size() + "}"};
+            return new Object[] {200, "{\"server\": \"Hunger SMP\", \"accepted\": " + request.body().getAsJsonArray("players").size()
+                    + (milestones == null ? "" : ", \"milestones\": " + milestones) + "}"};
         }
         if (request.path().equals("/link-codes")) {
             return new Object[] {200, "{\"code\": \"BCDF-2345\", \"url\": \"https://account.hungernet.dev/minecraft#code=BCDF-2345\", \"expires_seconds\": 600}"};

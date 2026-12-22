@@ -10,7 +10,7 @@ Minecraft version (1.21.11, 26.1.2, 26.2, 26.3, 26.4, 26.4.1). It is built the s
 common/                 everything that isn't loader-specific, + tests
   LinkService           the reporting loop, connecting, trouble and recovery
   PlayerCommands        /link and /unlink      ConsoleCommands   smplink
-  api/                  ApiClient: HungerNet's /minecraft/bridge
+  api/                  ApiClient: HungerNet's /minecraft/bridge   Milestone: what an answer may put in the chat
   stats/                StatisticsTracker: reads the world's stats folder, notices changes
   message/              LinkMessage: the output model each loader renders
   Platform              what a loader provides (players, folders, scheduling, sending messages)
@@ -94,8 +94,8 @@ It downloads the real server, plays HungerNet's API itself, and checks over the 
 mod sends and says: connecting, statistics, `/reload`, command blocks, a revoked token, a clean
 stop, and that the token is in no log. The steps are listed at the top of the file.
 
-With a client that joins and runs `/link`, `/unlink` and (refused) `/smplink`, on the versions its
-library knows (1.21.11 and 26.1.2):
+With a client that joins and runs `/link`, `/unlink` and (refused) `/smplink`, and a second one that
+sees the first one's milestones announced, on the versions its library knows (1.21.11 and 26.1.2):
 
 ```bash
 npm ci --prefix ci/player

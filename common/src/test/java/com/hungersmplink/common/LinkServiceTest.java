@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -176,6 +177,92 @@ class LinkServiceTest {
         service.report();
         service.report();
         assertEquals(1, log.stream().filter(line -> line.contains("replaced or revoked")).count(), log.toString());
+    }
+
+    // Milestones
+
+    private static String milestone(UUID player, String title) {
+        return "{\"uuid\": \"" + player + "\", \"name\": \"Old name\", \"title\": \"" + title + "\", \"url\": \"https://hungersmp.com/players/Steve\"}";
+    }
+
+    private List<String> broadcasts() {
+        return platform.broadcasts.stream().map(LinkMessage::plain).toList();
+    }
+
+    @Test
+    void everyoneHearsAboutAMilestone() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        start(FakeApi.TOKEN);
+        service.report(); // an API that doesn't know milestones yet
+        assertEquals(List.of(), broadcasts());
+        api.milestones = "[" + milestone(STEVE, "100 hours played") + "]";
+        service.report();
+        assertEquals(List.of("  ★ Steve reached 100 hours played"), broadcasts());
+        assertEquals("https://hungersmp.com/players/Steve", platform.broadcasts.getFirst().url());
+        assertTrue(log.contains("INFO Steve reached 100 hours played"), log.toString());
+        assertEquals(List.of(), platform.chat);
+        api.milestones = "[]";
+        service.report();
+        assertEquals(1, broadcasts().size());
+    }
+
+    @Test
+    void whoeverIsNotVisiblyOnIsNotAnnounced() throws IOException {
+        platform.online.put(ALEX, "Alex");
+        platform.vanished.add(ALEX);
+        start(FakeApi.TOKEN);
+        api.milestones = "[" + milestone(STEVE, "100 deaths") + ", " + milestone(ALEX, "50 player kills") + "]";
+        service.report();
+        assertEquals(List.of(), broadcasts());
+        assertFalse(String.join("\n", log).contains("reached"), log.toString());
+        assertEquals(0, api.requests.getFirst().body().get("online").getAsInt());
+    }
+
+    @Test
+    void aStrangeAnswerNeitherBreaksReportsNorFloodsTheChat() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        start(FakeApi.TOKEN);
+        String many = IntStream.rangeClosed(1, 50).mapToObj(i -> milestone(STEVE, i + " deaths")).collect(Collectors.joining(", "));
+        api.milestones = "[null, 1, {}, {\"uuid\": \"x\", \"title\": \"x\"}, " + many + "]";
+        service.report();
+        assertEquals(LinkService.MAX_ANNOUNCED, broadcasts().size());
+        assertEquals("  ★ Steve reached 1 deaths", broadcasts().getFirst());
+        api.milestones = "\"soon\"";
+        service.report();
+        assertEquals(LinkService.MAX_ANNOUNCED, broadcasts().size());
+        assertTrue(plain(service.console("status")).contains("1 player, 0 waiting"));
+        assertEquals(List.of(), log.stream().filter(line -> !line.startsWith("INFO")).toList());
+    }
+
+    @Test
+    void milestonesOfEveryBatchCountEvenIfTheNextOneFails() throws IOException {
+        for (int i = 0; i < 2; i++) {
+            UUID player = new UUID(0x4000L, 0x8000000000000000L | i);
+            platform.remembered.put(player, "Player" + i);
+            platform.statistics(player, STATS, 1_700_000_000_000L + i * 1000L);
+        }
+        platform.online.put(STEVE, "Steve");
+        api.refusedPlayer = "\"Player0\""; // so the report is split in two
+        api.milestones = "[" + milestone(STEVE, "100 hours played") + "]";
+        start(FakeApi.TOKEN);
+        service.report();
+        assertEquals(List.of("  ★ Steve reached 100 hours played"), broadcasts());
+    }
+
+    @Test
+    void announcementsCanBeTurnedOff() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        start(FakeApi.TOKEN);
+        api.milestones = "[" + milestone(STEVE, "100 hours played") + "]";
+        Files.writeString(config().resolve("config.yaml"), "api-url: " + api.url() + "\nannounce-milestones: false\n");
+        service.console("reload");
+        service.report();
+        assertEquals(List.of(), broadcasts());
+        Files.writeString(config().resolve("config.yaml"), "api-url: " + api.url() + "\n"); // a file from 1.0.0
+        service.console("reload");
+        service.report();
+        assertEquals(1, broadcasts().size());
     }
 
     // Setting up

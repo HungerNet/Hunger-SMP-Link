@@ -17,7 +17,7 @@ import java.util.Set;
  * {@code config.yaml} in the mod's folder. A missing file is created from the template bundled at
  * {@code /autogen/config.yaml}; an existing one is never overwritten.
  */
-public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean debug) {
+public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean announceMilestones, boolean debug) {
 
     public static final String DEFAULT_API_URL = "https://api.hungernet.dev/api/v1";
     /** The site shows a server as offline (or asks it directly) after three minutes without a report. */
@@ -27,7 +27,7 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
     private static final Set<String> LOCAL = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
     public static Config defaults() {
-        return new Config(URI.create(DEFAULT_API_URL), 60, true, false);
+        return new Config(URI.create(DEFAULT_API_URL), 60, true, true, false);
     }
 
     /** @throws IOException with a message for the server's admin when the file can't be used */
@@ -52,6 +52,7 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
                 apiUrl(text(values, "api-url", DEFAULT_API_URL)),
                 seconds(text(values, "report-seconds", "60")),
                 yes(values, "statistics", true),
+                yes(values, "announce-milestones", true),
                 yes(values, "debug", false));
     }
 

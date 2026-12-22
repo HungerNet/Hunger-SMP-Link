@@ -39,10 +39,12 @@ class ConfigAndStorageTest {
 
     @Test
     void readsAndLimitsValues() throws IOException {
-        Config config = load("api-url: https://api.example.com/api/v1/\nreport-seconds: 5\nstatistics: false\ndebug: true\n");
+        Config config = load("api-url: https://api.example.com/api/v1/\nreport-seconds: 5\nstatistics: false\nannounce-milestones: false\ndebug: true\n");
         assertEquals("https://api.example.com/api/v1", config.apiUrl().toString());
         assertEquals(30, config.reportSeconds());
         assertFalse(config.statistics());
+        assertFalse(config.announceMilestones());
+        assertTrue(load("statistics: true").announceMilestones());
         assertTrue(config.debug());
         assertEquals(120, load("report-seconds: 9000").reportSeconds());
     }
@@ -92,6 +94,8 @@ class ConfigAndStorageTest {
         assertEquals("  › /unlink  undo the link", LinkMessage.usage("/unlink", "undo the link").plain());
         assertEquals("https://hungernet.dev", LinkMessage.link("x", "https://hungernet.dev").segments().getLast().url());
         assertNull(LinkMessage.link("x", "javascript:alert(1)").segments().getLast().url());
+        assertEquals("  ★ Steve reached 100 deaths", LinkMessage.milestone("Steve", "100 deaths", null).plain());
+        assertNull(LinkMessage.milestone("Steve", "100 deaths", "javascript:alert(1)").segments().getLast().url());
         assertEquals("@alex", new PlayerState(false, "alex", "Alex").account());
         assertEquals("Alex P (@alex)", new PlayerState(false, "alex", "Alex P").account());
     }

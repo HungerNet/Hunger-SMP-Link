@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -14,8 +15,14 @@ import java.util.UUID;
  */
 public interface Platform {
 
-    /** Who is on right now. */
-    record Online(int players, int maxPlayers, Map<UUID, String> names) {}
+    /**
+     * Who is on right now.
+     *
+     * @param players  how many of them are shown to the public
+     * @param names    everyone, including the vanished
+     * @param vanished who hides that they're on
+     */
+    record Online(int players, int maxPlayers, Map<UUID, String> names, Set<UUID> vanished) {}
 
     /** The server software, such as "Paper", "Folia" or "Fabric". */
     String name();
@@ -42,4 +49,7 @@ public interface Platform {
 
     /** Show {@code messages} to the player, if they're on. */
     void send(UUID player, List<LinkMessage> messages);
+
+    /** Show {@code message} to every player who's on. Not to the console: the mod logs it itself. */
+    void broadcast(LinkMessage message);
 }

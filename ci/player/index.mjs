@@ -1,15 +1,16 @@
 /**
  * A player for the boot test: joins, runs /link, waits to be linked, runs /unlink, and tries
  * the console's command. Prints the messages the server sends, with the addresses they open.
+ * With `watch` it only joins and prints.
  *
- *     node ci/player/index.mjs <port> <minecraft version> <name>
+ *     node ci/player/index.mjs <port> <minecraft version> <name> [watch]
  */
 import { createRequire } from "node:module";
 
 const require = createRequire(process.env.PLAYER_MODULES ?? import.meta.url);
 const protocol = require("minecraft-protocol");
 
-const [port, minecraft, username] = process.argv.slice(2);
+const [port, minecraft, username, watch] = process.argv.slice(2);
 // The library names a protocol after the first version that uses it.
 const version = protocol.supportedVersions.includes(minecraft) ? minecraft : minecraft.split(".").slice(0, 2).join(".");
 const client = protocol.createClient({ host: "127.0.0.1", port: Number(port), username, version, auth: "offline" });
@@ -41,6 +42,7 @@ async function until(text) {
 client.once("position", async (packet) => {
   client.write("teleport_confirm", { teleportId: packet.teleportId });
   say("joined");
+  if (watch) return;
   await wait(2000);
   client.write("chat_command", { command: "link" });
   await until("Linked to");

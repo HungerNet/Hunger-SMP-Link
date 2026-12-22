@@ -2,6 +2,7 @@ package com.hungersmplink.fabric;
 
 import com.hungersmplink.common.Platform;
 import com.hungersmplink.common.message.LinkMessage;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.storage.LevelResource;
@@ -10,6 +11,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +21,7 @@ import java.util.concurrent.TimeoutException;
 final class FabricPlatform implements Platform {
 
     private final MinecraftServer server;
-    private volatile Online last = new Online(0, 0, Map.of());
+    private volatile Online last = new Online(0, 0, Map.of(), Set.of());
 
     FabricPlatform(MinecraftServer server) {
         this.server = server;
@@ -53,7 +55,7 @@ final class FabricPlatform implements Platform {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             names.put(player.getUUID(), player.getName().getString());
         }
-        return new Online(names.size(), server.getPlayerList().getMaxPlayers(), names);
+        return new Online(names.size(), server.getPlayerList().getMaxPlayers(), names, Set.of());
     }
 
     @Override
@@ -72,6 +74,15 @@ final class FabricPlatform implements Platform {
             ServerPlayer online = server.getPlayerList().getPlayer(player);
             if (online == null) return;
             for (LinkMessage message : messages) online.sendSystemMessage(FabricMessages.render(message));
+        });
+    }
+
+    /** Player by player: the player list's own broadcast would print it on the console too. */
+    @Override
+    public void broadcast(LinkMessage message) {
+        server.execute(() -> {
+            Component line = FabricMessages.render(message);
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) player.sendSystemMessage(line);
         });
     }
 }

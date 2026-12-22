@@ -2,7 +2,9 @@ package com.hungersmplink.common;
 
 import com.hungersmplink.common.api.ApiClient;
 import com.hungersmplink.common.api.ApiException;
+import com.hungersmplink.common.api.Milestone;
 import com.hungersmplink.common.api.PlayerReport;
+import com.hungersmplink.common.api.ReportAnswer;
 import com.hungersmplink.common.api.ServerReport;
 import com.hungersmplink.common.message.LinkMessage;
 import com.hungersmplink.common.stats.NameLookup;
@@ -11,6 +13,7 @@ import com.hungersmplink.common.stats.StatisticsTracker;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -27,7 +30,8 @@ import java.util.concurrent.locks.ReentrantLock;
  * its own, never on a server thread.
  *
  * <p>It only makes outgoing requests. No port is opened and HungerNet can't send the server
- * anything to do.
+ * anything to do; the answer to a report can only add a line to the chat (see
+ * {@link #announce}).
  */
 public final class LinkService implements AutoCloseable {
 
@@ -35,6 +39,8 @@ public final class LinkService implements AutoCloseable {
     static final int BATCH = 200;
     /** Batches per report, so the first report of an old world comes in over a few minutes. */
     static final int BATCHES_PER_REPORT = 5;
+    /** Lines in the chat per report, whatever the answer says. */
+    static final int MAX_ANNOUNCED = 5;
 
     /** How often things repeat; shorter in tests. */
     public record Timing(long firstReportMs, long reportMs, long pollMs) {
@@ -186,26 +192,30 @@ public final class LinkService implements AutoCloseable {
     private void sendReport() {
         ApiClient current = api;
         if (current == null) return;
+        List<Milestone> milestones = new ArrayList<>();
         try {
             for (int batch = 0; batch < BATCHES_PER_REPORT; batch++) {
                 List<PlayerReport> changed = config.statistics() ? tracker.changed(BATCH) : List.of();
                 if (batch > 0 && changed.isEmpty()) break;
-                send(current, changed);
+                send(current, changed, milestones);
                 if (changed.size() < BATCH) break;
             }
         } catch (ApiException e) {
             // Unless the token was changed meanwhile, which closes the old connection.
             if (current == api) failed(e);
         }
+        announce(milestones);
     }
 
-    private void send(ApiClient current, List<PlayerReport> batch) throws ApiException {
+    /** @param milestones takes what the answers say players reached */
+    private void send(ApiClient current, List<PlayerReport> batch, List<Milestone> milestones) throws ApiException {
         Platform.Online online = platform.online();
         try {
-            String server = current.report(new ServerReport(online.players(), online.maxPlayers(), platform.name(),
+            ReportAnswer answer = current.report(new ServerReport(online.players(), online.maxPlayers(), platform.name(),
                     platform.minecraftVersion(), version, batch));
             tracker.sent(batch);
-            if (current == api) succeeded(server);
+            milestones.addAll(answer.milestones());
+            if (current == api) succeeded(answer.server());
         } catch (ApiException e) {
             // Refused as invalid: find the player it's about, so the others still get through.
             if (e.status() != 422 || batch.isEmpty()) throw e;
@@ -215,8 +225,22 @@ public final class LinkService implements AutoCloseable {
                 return;
             }
             int middle = batch.size() / 2;
-            send(current, batch.subList(0, middle));
-            send(current, batch.subList(middle, batch.size()));
+            send(current, batch.subList(0, middle), milestones);
+            send(current, batch.subList(middle, batch.size()), milestones);
+        }
+    }
+
+    /** Tells everyone, if the player is still there and doesn't hide it. */
+    private void announce(List<Milestone> milestones) {
+        if (milestones.isEmpty() || !config.announceMilestones() || threads.isShutdown()) return;
+        Platform.Online online = platform.online();
+        int announced = 0;
+        for (Milestone milestone : milestones) {
+            String name = online.names().get(milestone.player());
+            if (name == null || online.vanished().contains(milestone.player())) continue;
+            if (++announced > MAX_ANNOUNCED) return;
+            platform.broadcast(LinkMessage.milestone(name, milestone.title(), milestone.url()));
+            log.info(name + " reached " + milestone.title());
         }
     }
 

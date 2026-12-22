@@ -1,7 +1,9 @@
 # run: publish this version as a GitHub release when it reaches main and passes CI.
 run: true
-version: "1.0.0"
+version: "1.1.0"
 description: |
-  The first release: link your Minecraft account to HungerNet with `/link`, leaderboards and
-  player pages on hungersmp.com, and the live player count. One jar for Paper, Purpur, Folia and
-  Fabric on Minecraft 1.21.11, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
+  Milestones: when a player reaches one, such as 100 hours played or 1,000 mob kills, everyone on
+  the server sees it in the chat, with a link to the player's page. Players who hid their
+  statistics with `/link hide` aren't announced, nor are vanished ones on Paper, Purpur and Folia.
+  Updating: replace the jar and restart. It's on by default; to turn it off, add
+  `announce-milestones: false` to `config.yaml` and run `smplink reload`.

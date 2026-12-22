@@ -14,6 +14,7 @@ import java.util.List;
  *   ▲ Only enter it on your own account               WARNING
  *   ✖ HungerNet can't be reached                      ERROR
  *   › /link hide                                      USAGE
+ *   ★ Steve reached 100 hours played                  MILESTONE  opens {@link #url}
  * </pre>
  *
  * The glyphs and indentation carry the meaning, so the output reads fine where colours are not
@@ -22,7 +23,7 @@ import java.util.List;
  */
 public record LinkMessage(Kind kind, String text, String value, String url) {
 
-    public enum Kind { HEADER, SUCCESS, INFO, DETAIL, LINK, WARNING, ERROR, USAGE }
+    public enum Kind { HEADER, SUCCESS, INFO, DETAIL, LINK, WARNING, ERROR, USAGE, MILESTONE }
 
     /** Semantic colour of a segment; Paper and Fabric map these to the same colours. */
     public enum Tone { BRAND, TEXT, MUTED, VALUE, COMMAND, SUCCESS, WARNING, ERROR }
@@ -47,8 +48,16 @@ public record LinkMessage(Kind kind, String text, String value, String url) {
 
     /** {@code url} must be https:// or http://: the game refuses to open anything else. */
     public static LinkMessage link(String text, String url) {
-        boolean web = url != null && (url.startsWith("https://") || url.startsWith("http://"));
-        return new LinkMessage(Kind.LINK, text, null, web ? url : null);
+        return new LinkMessage(Kind.LINK, text, null, web(url));
+    }
+
+    /** For everyone on the server. {@code url} is the player's page, or null. */
+    public static LinkMessage milestone(String player, String title, String url) {
+        return new LinkMessage(Kind.MILESTONE, player, title, web(url));
+    }
+
+    private static String web(String url) {
+        return url != null && (url.startsWith("https://") || url.startsWith("http://")) ? url : null;
     }
 
     public List<Segment> segments() {
@@ -64,6 +73,8 @@ public record LinkMessage(Kind kind, String text, String value, String url) {
             case USAGE -> value == null
                     ? List.of(new Segment("  › ", Tone.MUTED), new Segment(text, Tone.COMMAND))
                     : List.of(new Segment("  › ", Tone.MUTED), new Segment(text, Tone.COMMAND), new Segment("  " + value, Tone.MUTED));
+            case MILESTONE -> List.of(new Segment("  ★ ", Tone.BRAND), new Segment(text, Tone.VALUE, false, url),
+                    new Segment(" reached ", Tone.TEXT, false, url), new Segment(value, Tone.VALUE, false, url));
         };
     }
 
