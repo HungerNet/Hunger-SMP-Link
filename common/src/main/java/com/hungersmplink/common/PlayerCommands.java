@@ -53,7 +53,11 @@ final class PlayerCommands {
             try {
                 switch (action) {
                     case "" -> link(api, player, name);
-                    case "status" -> status(api.player(player), player);
+                    case "status" -> {
+                        PlayerState state = api.player(player);
+                        service.tracker().hidden(player, state.hidden());
+                        status(state, player);
+                    }
                     case "hide" -> hide(api, player, name, true);
                     case "show" -> hide(api, player, name, false);
                     case Commands.UNLINK -> unlink(api, player);
@@ -67,6 +71,7 @@ final class PlayerCommands {
 
     private void link(ApiClient api, UUID player, String name) throws ApiException {
         PlayerState state = api.player(player);
+        service.tracker().hidden(player, state.hidden());
         if (state.linked()) {
             status(state, player);
             return;
@@ -93,12 +98,13 @@ final class PlayerCommands {
 
     private void hide(ApiClient api, UUID player, String name, boolean hidden) throws ApiException {
         api.setHidden(player, name, hidden);
+        service.tracker().hidden(player, hidden);
         if (hidden) {
             reply(player,
                     LinkMessage.success("You're off the leaderboards and your statistics there are deleted"),
                     LinkMessage.info("They still count in the game. /link show brings them back."));
         } else {
-            service.tracker().again(player); // HungerNet deleted them, so send them once more
+            service.tracker().again(player); // HungerNet deleted them; also if the mod didn't know they were hidden
             reply(player, LinkMessage.success("Your statistics will be on the leaderboards in a minute"));
         }
     }

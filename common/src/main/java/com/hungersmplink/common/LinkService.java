@@ -12,9 +12,13 @@ import com.hungersmplink.common.stats.StatisticsTracker;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -41,6 +45,10 @@ public final class LinkService implements AutoCloseable {
     static final int BATCHES_PER_REPORT = 5;
     /** Lines in the chat per report, whatever the answer says. */
     static final int MAX_ANNOUNCED = 5;
+    /** Players per report whose settings are asked for. */
+    static final int ASKED_PER_REPORT = 20;
+    /** How often hidden players are asked for: they may show their statistics again on the website. */
+    static final Duration ASK_HIDDEN_EVERY = Duration.ofMinutes(5);
 
     /** How often things repeat; shorter in tests. */
     public record Timing(long firstReportMs, long reportMs, long pollMs) {
@@ -58,6 +66,11 @@ public final class LinkService implements AutoCloseable {
     private final Timing timing;
     private final StatisticsTracker tracker;
     private final PlayerCommands players;
+    // Only used while reporting.
+    private final WaitingMilestones waitingMilestones;
+    /** Whose settings to ask for: a report came back with fewer players accepted, or they're hidden. */
+    private final Set<UUID> toAsk = new LinkedHashSet<>();
+    private Instant askedHidden = Instant.MIN;
     private final ScheduledExecutorService threads;
     /** One report at a time. Never held on a server thread, unlike this object's own lock. */
     private final ReentrantLock reporting = new ReentrantLock();
@@ -82,6 +95,7 @@ public final class LinkService implements AutoCloseable {
         this.log = log;
         this.storage = new Storage(folder);
         this.timing = timing;
+        this.waitingMilestones = new WaitingMilestones(storage, log);
         this.tracker = new StatisticsTracker(platform, storage, lookup, log);
         AtomicInteger number = new AtomicInteger();
         this.threads = Executors.newScheduledThreadPool(2, task -> {
@@ -205,6 +219,30 @@ public final class LinkService implements AutoCloseable {
             if (current == api) failed(e);
         }
         announce(milestones);
+        askWhoHides(current);
+    }
+
+    /**
+     * Players can hide their statistics on the website too. HungerNet says how many of a report it
+     * accepted, not whom it left out, so the mod asks and stops sending those.
+     */
+    private void askWhoHides(ApiClient current) {
+        if (!config.statistics()) return;
+        Instant now = Instant.now();
+        if (askedHidden.isBefore(now.minus(ASK_HIDDEN_EVERY))) {
+            askedHidden = now;
+            toAsk.addAll(tracker.hidden());
+        }
+        try {
+            Iterator<UUID> next = toAsk.iterator();
+            for (int asked = 0; asked < ASKED_PER_REPORT && next.hasNext(); asked++) {
+                UUID player = next.next();
+                tracker.hidden(player, current.player(player).hidden());
+                next.remove();
+            }
+        } catch (ApiException e) {
+            // With the next report.
+        }
     }
 
     /** @param milestones takes what the answers say players reached */
@@ -214,6 +252,8 @@ public final class LinkService implements AutoCloseable {
             ReportAnswer answer = current.report(new ServerReport(online.players(), online.maxPlayers(), platform.name(),
                     platform.minecraftVersion(), version, batch));
             tracker.sent(batch);
+            if (answer.accepted() < batch.size()) batch.forEach(player -> toAsk.add(player.uuid()));
+            answer.resend().forEach(tracker::again);
             milestones.addAll(answer.milestones());
             if (current == api) succeeded(answer.server());
         } catch (ApiException e) {
@@ -230,14 +270,19 @@ public final class LinkService implements AutoCloseable {
         }
     }
 
-    /** Tells everyone, if the player is still there and doesn't hide it. */
-    private void announce(List<Milestone> milestones) {
-        if (milestones.isEmpty() || !config.announceMilestones() || threads.isShutdown()) return;
+    /** Tells everyone, unless the player hides it. For players who just left, once they're back. */
+    private void announce(List<Milestone> reached) {
+        if (!config.announceMilestones() || threads.isShutdown()) return;
         Platform.Online online = platform.online();
+        Set<UUID> hidden = tracker.hidden();
+        List<Milestone> milestones = new ArrayList<>(waitingMilestones.take(online.names().keySet()));
+        List<Milestone> later = new ArrayList<>();
+        for (Milestone milestone : reached) (online.names().containsKey(milestone.player()) ? milestones : later).add(milestone);
+        waitingMilestones.add(later);
         int announced = 0;
         for (Milestone milestone : milestones) {
             String name = online.names().get(milestone.player());
-            if (name == null || online.vanished().contains(milestone.player())) continue;
+            if (hidden.contains(milestone.player()) || online.vanished().contains(milestone.player())) continue;
             if (++announced > MAX_ANNOUNCED) return;
             platform.broadcast(LinkMessage.milestone(name, milestone.title(), milestone.url()));
             log.info(name + " reached " + milestone.title());

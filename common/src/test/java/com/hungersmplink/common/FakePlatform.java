@@ -25,6 +25,8 @@ final class FakePlatform implements Platform {
     /** What everyone was shown. */
     final List<LinkMessage> broadcasts = new CopyOnWriteArrayList<>();
 
+    volatile int maxPlayers = 50;
+
     FakePlatform(Path folder) throws IOException {
         this.folder = folder;
         Files.createDirectories(statisticsFolder());
@@ -48,7 +50,7 @@ final class FakePlatform implements Platform {
 
     @Override
     public Online online() {
-        return new Online(online.size() - vanished.size(), 50, Map.copyOf(online), Set.copyOf(vanished));
+        return new Online(online.size() - vanished.size(), maxPlayers, Map.copyOf(online), Set.copyOf(vanished));
     }
 
     @Override

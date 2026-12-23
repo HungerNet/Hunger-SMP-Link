@@ -1,6 +1,6 @@
 /**
  * A player for the boot test: joins, runs /link, waits to be linked, runs /unlink, and tries
- * the console's command. Prints the messages the server sends, with the addresses they open.
+ * the console's command. After the milestones it hides its statistics. Prints the messages the server sends, with the addresses they open.
  * With `watch` it only joins and prints.
  *
  *     node ci/player/index.mjs <port> <minecraft version> <name> [watch]
@@ -53,4 +53,6 @@ client.once("position", async (packet) => {
   await wait(2000);
   const answer = messages.slice(before).join(" ");
   say(/Connected|Last report/.test(answer) ? "/smplink: ANSWERED" : "/smplink: refused");
+  await until("thing 4");
+  client.write("chat_command", { command: "link hide" });
 });

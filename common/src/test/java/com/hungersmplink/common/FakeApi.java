@@ -31,6 +31,10 @@ final class FakeApi implements AutoCloseable {
     volatile String refusedPlayer;
     /** The answer's {@code milestones} as JSON; null for an API that doesn't know them yet. */
     volatile String milestones;
+    /** The answer's {@code resend}. */
+    volatile String resend;
+    /** Runs while a report is being answered. */
+    volatile Runnable whileReporting = () -> {};
     private final HttpServer server;
 
     FakeApi() throws IOException {
@@ -43,6 +47,7 @@ final class FakeApi implements AutoCloseable {
                     exchange.getRequestHeaders().getFirst("Authorization"),
                     exchange.getRequestHeaders().getFirst("User-Agent"), body);
             requests.add(request);
+            if (path.equals("/report")) whileReporting.run();
             // The real API's server refuses these.
             boolean upgrade = exchange.getRequestHeaders().containsKey("Upgrade");
             Object[] answer = upgrade ? new Object[] {400, "Invalid HTTP request received."} : answer(request);
@@ -66,8 +71,10 @@ final class FakeApi implements AutoCloseable {
             if (refusedPlayer != null && request.body().toString().contains(refusedPlayer)) {
                 return new Object[] {422, "{\"message\": \"Invalid\"}"};
             }
-            return new Object[] {200, "{\"server\": \"Hunger SMP\", \"accepted\": " + request.body().getAsJsonArray("players").size()
-                    + (milestones == null ? "" : ", \"milestones\": " + milestones) + "}"};
+            long accepted = request.body().getAsJsonArray("players").asList().stream()
+                    .filter(player -> !hidden.contains(player.getAsJsonObject().get("uuid").getAsString())).count();
+            return new Object[] {200, "{\"server\": \"Hunger SMP\", \"accepted\": " + accepted
+                    + (resend == null ? "" : ", \"resend\": " + resend) + (milestones == null ? "" : ", \"milestones\": " + milestones) + "}"};
         }
         if (request.path().equals("/link-codes")) {
             return new Object[] {200, "{\"code\": \"BCDF-2345\", \"url\": \"https://account.hungernet.dev/minecraft#code=BCDF-2345\", \"expires_seconds\": 600}"};
@@ -83,6 +90,12 @@ final class FakeApi implements AutoCloseable {
         String account = linked.get(player);
         return new Object[] {200, "{\"hidden\": " + hidden.contains(player) + ", \"linked_to\": "
                 + (account == null ? "null" : "{\"username\": \"" + account + "\", \"display_name\": \"Alex P\"}") + "}"};
+    }
+
+    /** As on the website: the mod isn't told. */
+    synchronized void hide(String player, boolean hide) {
+        hidden.remove(player);
+        if (hide) hidden.add(player);
     }
 
     synchronized void link(String player, String account) {

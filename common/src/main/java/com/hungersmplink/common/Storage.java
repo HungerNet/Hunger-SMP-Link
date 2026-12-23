@@ -11,8 +11,9 @@ import java.util.regex.Pattern;
 
 /**
  * The mod's {@code storage/} folder, readable by the server's user only where the file system
- * supports it: {@code token} (the server's secret) and {@code sent.json} (which statistics
- * HungerNet has already).
+ * supports it: {@code token} (the server's secret), {@code sent.json} (which statistics HungerNet
+ * has already), {@code hidden.json} (who hides theirs) and {@code milestones.json} (what is still
+ * to be announced).
  */
 public final class Storage {
 

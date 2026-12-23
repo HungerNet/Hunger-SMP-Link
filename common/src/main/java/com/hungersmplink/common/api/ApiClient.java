@@ -13,6 +13,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -27,6 +29,9 @@ public final class ApiClient implements AutoCloseable {
 
     private static final Gson GSON = new Gson();
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    /** The highest counts the API takes. Some servers set max-players to 2147483647. */
+    static final int MAX_ONLINE = 100_000;
+    static final int MAX_PLAYERS = 1_000_000;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(TIMEOUT)
@@ -49,8 +54,8 @@ public final class ApiClient implements AutoCloseable {
 
     public ReportAnswer report(ServerReport report) throws ApiException {
         JsonObject body = new JsonObject();
-        body.addProperty("online", report.online());
-        body.addProperty("max_players", report.maxPlayers());
+        body.addProperty("online", Math.clamp(report.online(), 0, MAX_ONLINE));
+        body.addProperty("max_players", Math.clamp(report.maxPlayers(), 0, MAX_PLAYERS));
         body.addProperty("platform", clip(report.platform()));
         body.addProperty("minecraft_version", clip(report.minecraftVersion()));
         body.addProperty("mod_version", clip(report.modVersion()));
@@ -58,7 +63,8 @@ public final class ApiClient implements AutoCloseable {
         for (PlayerReport player : report.players()) players.add(json(player));
         body.add("players", players);
         JsonObject answer = call("POST", "/report", body);
-        return new ReportAnswer(text(answer, "server", "HungerNet"), Milestone.read(answer.get("milestones")));
+        return new ReportAnswer(text(answer, "server", "HungerNet"), count(answer.get("accepted"), report.players().size()),
+                Milestone.read(answer.get("milestones")), players(answer.get("resend")));
     }
 
     public LinkCode linkCode(UUID player, String name) throws ApiException {
@@ -144,6 +150,24 @@ public final class ApiClient implements AutoCloseable {
         if (account == null || !account.isJsonObject()) return new PlayerState(hidden, null, null);
         JsonObject person = account.getAsJsonObject();
         return new PlayerState(hidden, text(person, "username", "?"), text(person, "display_name", null));
+    }
+
+    private static int count(JsonElement value, int fallback) {
+        try {
+            return value == null || !value.isJsonPrimitive() ? fallback : value.getAsInt();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static List<UUID> players(JsonElement list) {
+        if (list == null || !list.isJsonArray()) return List.of();
+        List<UUID> players = new ArrayList<>();
+        for (JsonElement item : list.getAsJsonArray()) {
+            UUID player = item.isJsonPrimitive() ? Milestone.uuid(item.getAsString()) : null;
+            if (player != null) players.add(player);
+        }
+        return players;
     }
 
     static String text(JsonObject object, String name, String fallback) {

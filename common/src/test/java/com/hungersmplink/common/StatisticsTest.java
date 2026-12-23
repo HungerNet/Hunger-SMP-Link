@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatisticsTest {
 
@@ -141,5 +142,22 @@ class StatisticsTest {
         platform.online.put(A, "bad name<b>"); // offline-mode servers allow almost anything
         platform.statistics(A, "{}", THEN + 1);
         assertEquals(List.of(), tracker().changed(10));
+    }
+
+    @Test
+    void slowLookupsDoNotHoldUpTheReport() throws IOException {
+        for (int i = 0; i < 20; i++) platform.statistics(new UUID(0x4000L, 0x8000000000000000L | i), "{}", THEN + i);
+        StatisticsTracker tracker = new StatisticsTracker(platform, new Storage(folder), player -> {
+            asked.add(player);
+            try {
+                Thread.sleep(400);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            return NameLookup.Answer.of("Found" + asked.size());
+        }, (level, message) -> {});
+        int found = tracker.changed(100).size();
+        assertTrue(found > 0 && found < 12, "looked up " + found);
+        assertEquals(found, asked.size());
     }
 }

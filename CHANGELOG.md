@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+* `/link hide` really stops the mod from sending the player's statistics. Until now HungerNet
+  received them and threw them away. Players who hid them on the website aren't sent either.
+* Once a player who hid their statistics shows them again on the website, they come back within
+  minutes instead of when the player is next on, if they had played while hidden.
+* `/link show` isn't lost anymore when a report is on its way at that moment.
+* A milestone that shows only when a player leaves is announced when they're back.
+* Slow name lookups at Mojang don't hold up the player count anymore.
+* A `max-players` above 1,000,000 doesn't make HungerNet refuse the report anymore.
+
 ## 1.1.0
 
 * Milestones: everyone on the server sees it in the chat when a player reaches one, such as 100

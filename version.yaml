@@ -1,9 +1,14 @@
 # run: publish this version as a GitHub release when it reaches main and passes CI.
 run: true
-version: "1.1.0"
+version: "1.1.1"
 description: |
-  Milestones: when a player reaches one, such as 100 hours played or 1,000 mob kills, everyone on
-  the server sees it in the chat, with a link to the player's page. Players who hid their
-  statistics with `/link hide` aren't announced, nor are vanished ones on Paper, Purpur and Folia.
-  Updating: replace the jar and restart. It's on by default; to turn it off, add
-  `announce-milestones: false` to `config.yaml` and run `smplink reload`.
+  - `/link hide` really stops the mod from sending the player's statistics. Until now HungerNet
+    received them and threw them away. Players who hid them on the website aren't sent either.
+  - Once a player who hid their statistics shows them again on the website, they come back within
+    minutes instead of when the player is next on, if they had played while hidden.
+  - `/link show` isn't lost anymore when a report is on its way at that moment.
+  - A milestone that shows only when a player leaves is announced when they're back.
+  - Slow name lookups at Mojang don't hold up the player count anymore.
+  - A `max-players` above 1,000,000 doesn't make HungerNet refuse the report anymore.
+
+  Updating: replace the jar and restart.

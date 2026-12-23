@@ -16,8 +16,9 @@ Then, over the real server console:
 6. a command block can't run ``smplink`` (it could delete the token);
 7. with ``--player``, a real client (see ci/player) runs /link in the game;
 8. and a second one sees the milestones the first one reaches, but nothing else an answer says;
-9. a revoked token is reported once, with what to do about it;
-10. the server stops cleanly, the token is in no log, and only its owner can read its file.
+9. after /link hide the first one's statistics aren't sent anymore;
+10. a revoked token is reported once, with what to do about it;
+11. the server stops cleanly, the token is in no log, and only its owner can read its file.
 
 Requires only the standard library. Exit code 0 = pass.
 """
@@ -92,6 +93,7 @@ class HungerNet(ThreadingHTTPServer):
         self.agents: set[str] = set()
         self.token = TOKEN
         self.linked: dict[str, str] = {}
+        self.hidden: set[str] = set()
         self.codes: dict[str, dict] = {}
         self.milestones: list = []  # for the next answer to a report
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -138,7 +140,8 @@ class Handler(BaseHTTPRequestHandler):
         if (self.command, path) == ("POST", "/report"):
             net.reports.append(body)
             milestones, net.milestones = net.milestones, []
-            return self.answer(200, {"server": SERVER_NAME, "accepted": len(body["players"]), "milestones": milestones})
+            accepted = sum(player["uuid"] not in net.hidden for player in body["players"])
+            return self.answer(200, {"server": SERVER_NAME, "accepted": accepted, "milestones": milestones})
         if (self.command, path) == ("POST", "/link-codes"):
             net.codes[body["uuid"]] = body
             return self.answer(201, {"code": "BCDF-2345", "url": "https://account.hungernet.dev/minecraft#code=BCDF-2345",
@@ -150,8 +153,10 @@ class Handler(BaseHTTPRequestHandler):
                 if net.linked.pop(player, None) is None:
                     return self.answer(404, {"message": "Not linked."})
                 return self.answer(200, {"unlinked": True})
+            if "hidden" in body:
+                (net.hidden.add if body["hidden"] else net.hidden.discard)(player)
             account = net.linked.get(player)
-            return self.answer(200, {"uuid": player, "hidden": body.get("hidden", False),
+            return self.answer(200, {"uuid": player, "hidden": player in net.hidden,
                                      "linked_to": account and {"username": account, "display_name": None}})
         return self.answer(404, {"message": "Not found."})
 
@@ -353,6 +358,21 @@ def milestone_checks(server: Server, net: HungerNet, args, port: int, steve: str
         watcher.kill()
 
 
+def hiding_checks(server: Server, net: HungerNet, steve: str, steves_chat: list[str]) -> None:
+    """After /link hide the player's statistics stay on the server."""
+    net.wait_for(lambda: any("off the leaderboards" in line for line in list(steves_chat)), 30, "the answer to /link hide")
+    check(steve in net.hidden, "/link hide tells HungerNet")
+    mark = server.send("save-all")  # writes the statistics of who's on
+    server.wait_for(r"Saved the (game|world)", 60, mark)
+    first = len(net.reports)
+    server.wait_for(r"Sending everyone's statistics again", 15, server.send("smplink sync"))
+    net.wait_for(lambda: any(player["uuid"] == str(VETERAN) for report in net.reports[first:] for player in report["players"]),
+                 60, "everyone's statistics")
+    net.wait_for(lambda: len(net.reports) >= first + 2, 60, "the next report")
+    sent = {player["uuid"] for report in net.reports[first:] for player in report["players"]}
+    check(steve not in sent, "hidden statistics aren't sent, not even with smplink sync")
+
+
 def player_checks(server: Server, net: HungerNet, args, port: int) -> None:
     """A real client joins, runs /link, is linked meanwhile, and runs /unlink."""
     client, chat = join(args, port, "Steve")
@@ -377,6 +397,7 @@ def player_checks(server: Server, net: HungerNet, args, port: int) -> None:
         net.wait_for(lambda: any(report["online"] == 1 for report in list(net.reports)), 70, "a report with one player online")
         check(True, "the player is counted")
         milestone_checks(server, net, args, port, asked["uuid"], chat)
+        hiding_checks(server, net, asked["uuid"], chat)
     except SystemExit:
         print("The client's chat:\n" + "".join(chat), flush=True)
         raise

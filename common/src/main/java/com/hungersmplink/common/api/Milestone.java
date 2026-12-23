@@ -33,7 +33,7 @@ public record Milestone(UUID player, String title, String url) {
      * The usable milestones in an answer. They end up in everyone's chat, so whatever isn't as
      * expected is left out instead of shown. The player's name isn't read: the server knows it.
      */
-    static List<Milestone> read(JsonElement list) {
+    public static List<Milestone> read(JsonElement list) {
         if (list == null || !list.isJsonArray()) return List.of(); // an older API doesn't send them
         JsonArray items = list.getAsJsonArray();
         List<Milestone> found = new ArrayList<>(items.size());
@@ -47,12 +47,21 @@ public record Milestone(UUID player, String title, String url) {
         return found;
     }
 
-    private static UUID uuid(String value) {
+    static UUID uuid(String value) {
         try {
             return UUID.fromString(value);
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** What {@link #read} takes. */
+    public JsonObject json() {
+        JsonObject object = new JsonObject();
+        object.addProperty("uuid", player.toString());
+        object.addProperty("title", title);
+        if (url != null) object.addProperty("url", url);
+        return object;
     }
 
     /** One line of plain text. */

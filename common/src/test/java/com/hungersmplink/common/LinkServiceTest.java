@@ -265,6 +265,38 @@ class LinkServiceTest {
         assertEquals(1, broadcasts().size());
     }
 
+    @Test
+    void aMilestoneReachedWhenLeavingIsAnnouncedOnceThePlayerIsBack() throws IOException {
+        platform.online.put(ALEX, "Alex");
+        start(FakeApi.TOKEN);
+        api.milestones = "[" + milestone(STEVE, "100 hours played") + "]";
+        service.report();
+        api.milestones = "[]";
+        service.report();
+        assertEquals(List.of(), broadcasts());
+
+        service.close(); // also after a restart
+        start(null);
+        platform.online.put(STEVE, "Steve");
+        service.report();
+        service.report();
+        assertEquals(List.of("  ★ Steve reached 100 hours played"), broadcasts());
+        assertEquals("https://hungersmp.com/players/Steve", platform.broadcasts.getFirst().url());
+    }
+
+    @Test
+    void hiddenPlayersAreNotAnnouncedWhenTheyAreBack() throws IOException {
+        start(FakeApi.TOKEN);
+        api.milestones = "[" + milestone(STEVE, "100 hours played") + "]";
+        service.report();
+        api.milestones = null;
+        platform.online.put(STEVE, "Steve");
+        service.player(STEVE, "Steve", "hide");
+        eventually(() -> platform.said("off the leaderboards"), "hidden");
+        service.report();
+        assertEquals(List.of(), broadcasts());
+    }
+
     // Setting up
 
     @Test
@@ -381,6 +413,107 @@ class LinkServiceTest {
         assertEquals(1, api.requests.getLast().body().getAsJsonArray("players").size());
         service.player(ALEX, "Alex", "dance");
         eventually(() -> platform.said("/link hide"), "help");
+    }
+
+    private List<String> lastSent() {
+        return api.to("/report").getLast().body().getAsJsonArray("players").asList().stream()
+                .map(player -> player.getAsJsonObject().get("name").getAsString()).toList();
+    }
+
+    @Test
+    void hiddenPlayersAreNotSent() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        platform.online.put(ALEX, "Alex");
+        platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        platform.statistics(ALEX, STATS, 1_700_000_000_000L);
+        start(FakeApi.TOKEN);
+        service.player(STEVE, "Steve", "hide");
+        eventually(() -> platform.said("off the leaderboards"), "hidden");
+        service.report();
+        assertEquals(List.of("Alex"), lastSent());
+
+        // Not after they played on, a restart or a sync either.
+        platform.statistics(STEVE, STATS, 1_700_000_100_000L);
+        service.close();
+        start(null);
+        service.report();
+        assertEquals(List.of(), lastSent());
+        service.tracker().everyoneAgain();
+        service.report();
+        assertEquals(List.of("Alex"), lastSent());
+
+        service.player(STEVE, "Steve", "show");
+        eventually(() -> platform.said("in a minute"), "shown");
+        service.report();
+        assertEquals(List.of("Steve"), lastSent());
+    }
+
+    @Test
+    void hidingAndShowingOnTheWebsite() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        platform.online.put(ALEX, "Alex");
+        platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        platform.statistics(ALEX, STATS, 1_700_000_000_000L);
+        api.hide(STEVE.toString(), true);
+        start(FakeApi.TOKEN);
+        service.report(); // accepts one of two, so the mod asks who it is
+        assertEquals(2, lastSent().size());
+        platform.statistics(STEVE, STATS, 1_700_000_100_000L);
+        int before = api.requests.size();
+        service.report();
+        assertEquals(List.of(), lastSent());
+        assertEquals(before + 1, api.requests.size(), "it knows now");
+
+        // Shown again there: noticed even if the player doesn't come back.
+        service.close();
+        start(null);
+        api.hide(STEVE.toString(), false);
+        service.report();
+        service.report();
+        assertEquals(List.of("Steve"), lastSent());
+        service.report();
+        assertEquals(List.of(), lastSent());
+    }
+
+    @Test
+    void hungerNetCanAskForAPlayerAgain() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        start(FakeApi.TOKEN);
+        service.report();
+        api.resend = "[\"" + STEVE + "\", \"" + ALEX + "\", 5, null, {}, \"x\"]";
+        service.report();
+        assertEquals(List.of(), lastSent());
+        api.resend = "\"all\"";
+        service.report();
+        assertEquals(List.of("Steve"), lastSent());
+        service.report();
+        assertEquals(List.of(), lastSent());
+    }
+
+    @Test
+    void showingWhileAReportIsAnsweredIsNotLost() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        start(FakeApi.TOKEN);
+        api.whileReporting = () -> service.tracker().again(STEVE);
+        service.report();
+        api.whileReporting = () -> service.tracker().everyoneAgain();
+        service.report();
+        assertEquals(List.of("Steve"), lastSent());
+        api.whileReporting = () -> {};
+        service.report();
+        assertEquals(List.of("Steve"), lastSent());
+        service.report();
+        assertEquals(List.of(), lastSent());
+    }
+
+    @Test
+    void aHugePlayerLimitIsCapped() throws IOException {
+        platform.maxPlayers = Integer.MAX_VALUE;
+        start(FakeApi.TOKEN);
+        service.report();
+        assertEquals(1_000_000, api.requests.getFirst().body().get("max_players").getAsInt());
     }
 
     @Test

@@ -55,7 +55,7 @@ For players (permission `hungersmplink.link` on Paper, everyone by default):
 |---|---|
 | `/link` | Shows a link and a code that work for ten minutes. When already linked, shows to whom |
 | `/link status` | Shows the linked account, and whether the statistics are public |
-| `/link hide` | Deletes the player's statistics from the website and stops sending them |
+| `/link hide` | Deletes the player's statistics from the website and stops sending them. Hiding them on the website does the same, from the next report on |
 | `/link show` | Sends them again |
 | `/unlink` | Undoes the link |
 
@@ -86,13 +86,14 @@ debug: false               # logs every request, never the token
 The server only makes requests; nothing listens, so no port has to be opened. The only thing an
 answer can do unasked is announce milestones: at most five lines of plain text per report, about
 players who are on. Players who hid their statistics aren't announced, nor are those a vanish plugin
-hides on Paper, Purpur or Folia.
+hides on Paper, Purpur or Folia. If a player left before that, it's announced when they're back.
 
 | When | What |
 |---|---|
 | Every minute | How many players are online, the player limit, the server software and versions |
 | With it, for players whose numbers changed | Name, UUID, when they first and last played, and totals from Minecraft's own statistics: time played, deaths, kills, distance, blocks mined, jumps, damage dealt, items crafted, and the most mined blocks and killed mobs |
 | On `/link`, `/link hide`, `/unlink` | The player's name and UUID |
+| When a report wasn't accepted for everyone, and every 5 minutes for hidden players | The player's UUID, to ask whether their statistics are hidden |
 
 It never sends chat, positions, inventories or IP addresses. For someone who last played so long
 ago that the server forgot their name, it asks Mojang.

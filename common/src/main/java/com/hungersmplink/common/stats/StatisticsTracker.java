@@ -15,13 +15,16 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -30,7 +33,8 @@ import java.util.regex.Pattern;
  *
  * <p>The server writes each player's statistics file when they leave and on every autosave, so
  * its modification time says when they changed. The times already sent are kept in
- * {@code storage/sent.json}, so a restart doesn't send everyone again.
+ * {@code storage/sent.json}, so a restart doesn't send everyone again, and the players who hid
+ * their statistics in {@code storage/hidden.json}: those are never sent.
  *
  * <p>Methods that touch files or look up names are for the mod's own threads; {@link #waiting}
  * and {@link #known} never wait and may be called anywhere.
@@ -38,8 +42,11 @@ import java.util.regex.Pattern;
 public final class StatisticsTracker {
 
     static final String SENT_FILE = "sent.json";
+    static final String HIDDEN_FILE = "hidden.json";
     /** Mojang limits lookups; the rest wait for the next report. */
     static final int LOOKUPS_PER_PASS = 20;
+    /** The report, and with it the player count, waits for the lookups, so they stop after this. */
+    static final Duration LOOKUP_TIME = Duration.ofSeconds(3);
     /** What the API accepts. */
     private static final Pattern NAME = Pattern.compile("[^\\s\\x00-\\x1f<>]{1,32}");
 
@@ -50,6 +57,10 @@ public final class StatisticsTracker {
     private final NameLookup lookup;
     private final Logger log;
     private final Map<UUID, Long> sent = new HashMap<>();
+    private final Set<UUID> hidden = new HashSet<>();
+    /** To send again although a report with them may be on its way: asked for since the last scan. */
+    private final Set<UUID> again = new HashSet<>();
+    private boolean everyoneAgain;
     private volatile int waiting;
     private volatile int known;
 
@@ -63,6 +74,8 @@ public final class StatisticsTracker {
 
     /** Up to {@code limit} changed players, most recently seen first. */
     public synchronized List<PlayerReport> changed(int limit) {
+        again.clear();
+        everyoneAgain = false;
         List<Changed> changed = scan();
         waiting = changed.size();
         if (changed.isEmpty()) return List.of();
@@ -70,13 +83,14 @@ public final class StatisticsTracker {
         names.putAll(platform.online().names());
         List<PlayerReport> reports = new ArrayList<>();
         int lookups = 0;
+        long lookupsEnd = System.nanoTime() + LOOKUP_TIME.toNanos();
         boolean nameless = false;
         for (Changed entry : changed) {
             if (reports.size() >= limit) break;
             String name = names.get(entry.player());
             if (name == null) name = platform.knownName(entry.player());
             if (name == null) {
-                if (lookups++ >= LOOKUPS_PER_PASS) continue;
+                if (lookups++ >= LOOKUPS_PER_PASS || System.nanoTime() - lookupsEnd > 0) continue;
                 NameLookup.Answer answer = lookup.nameOf(entry.player());
                 if (answer.later()) continue;
                 name = answer.name();
@@ -100,18 +114,42 @@ public final class StatisticsTracker {
     /** HungerNet has these now. */
     public synchronized void sent(Collection<PlayerReport> reports) {
         if (reports.isEmpty()) return;
-        for (PlayerReport report : reports) sent.put(report.uuid(), report.lastSeen().toEpochMilli());
+        if (everyoneAgain) return;
+        for (PlayerReport report : reports) {
+            if (!hidden.contains(report.uuid()) && !again.contains(report.uuid())) {
+                sent.put(report.uuid(), report.lastSeen().toEpochMilli());
+            }
+        }
         waiting = Math.max(0, waiting - reports.size());
         save();
     }
 
     /** Send this player again with the next report. */
     public synchronized void again(UUID player) {
+        again.add(player);
         if (sent.remove(player) != null) save();
+    }
+
+    /**
+     * Whether this player hides their statistics. HungerNet deletes them then, so they're sent
+     * once more when that ends.
+     */
+    public synchronized void hidden(UUID player, boolean hides) {
+        if (!(hides ? hidden.add(player) : hidden.remove(player))) return;
+        JsonArray players = new JsonArray();
+        hidden.forEach(uuid -> players.add(uuid.toString()));
+        write(HIDDEN_FILE, players);
+        again(player);
+    }
+
+    /** Who hides their statistics, as far as the mod knows. */
+    public synchronized Set<UUID> hidden() {
+        return Set.copyOf(hidden);
     }
 
     /** Send everyone again. */
     public synchronized void everyoneAgain() {
+        everyoneAgain = true;
         sent.clear();
         save();
     }
@@ -133,7 +171,7 @@ public final class StatisticsTracker {
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "*.json")) {
             for (Path file : files) {
                 UUID player = playerOf(file);
-                if (player == null) continue;
+                if (player == null || hidden.contains(player)) continue;
                 BasicFileAttributes attributes;
                 try {
                     attributes = Files.readAttributes(file, BasicFileAttributes.class);
@@ -193,7 +231,7 @@ public final class StatisticsTracker {
     private void load() {
         try {
             String saved = storage.read(SENT_FILE);
-            if (saved == null) return;
+            if (saved == null) saved = "{}";
             for (Map.Entry<String, JsonElement> entry : JsonParser.parseString(saved).getAsJsonObject().entrySet()) {
                 sent.put(UUID.fromString(entry.getKey()), entry.getValue().getAsLong());
             }
@@ -201,16 +239,28 @@ public final class StatisticsTracker {
             sent.clear(); // everyone is sent once more, which does no harm
         }
         known = sent.size();
+        try {
+            String saved = storage.read(HIDDEN_FILE);
+            if (saved == null) return;
+            for (JsonElement player : JsonParser.parseString(saved).getAsJsonArray()) hidden.add(UUID.fromString(player.getAsString()));
+        } catch (IOException | RuntimeException e) {
+            // HungerNet still knows, and leaves them out of what it accepts.
+            log.warn("Can't read " + HIDDEN_FILE + ": " + e.getMessage());
+        }
     }
 
     private void save() {
         known = sent.size();
         JsonObject object = new JsonObject();
         sent.forEach((player, modified) -> object.addProperty(player.toString(), modified));
+        write(SENT_FILE, object);
+    }
+
+    private void write(String file, JsonElement contents) {
         try {
-            storage.write(SENT_FILE, object.toString());
+            storage.write(file, contents.toString());
         } catch (IOException e) {
-            log.warn("Can't save " + SENT_FILE + ": " + e.getMessage());
+            log.warn("Can't save " + file + ": " + e.getMessage());
         }
     }
 }
