@@ -241,9 +241,13 @@ def connection_checks(server: Server, net: HungerNet, args) -> None:
     check(net.refused == 0, "every request carried the token")
 
 
+def statistics_folder(workdir: Path, args) -> Path:
+    """26.x keeps them in <world>/players/stats, older versions in <world>/stats."""
+    return workdir / ("world/stats" if args.minecraft.startswith("1.") else "world/players/stats")
+
+
 def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> None:
-    # 26.x keeps them in <world>/players/stats, older versions in <world>/stats.
-    folder = workdir / ("world/stats" if args.minecraft.startswith("1.") else "world/players/stats")
+    folder = statistics_folder(workdir, args)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{VETERAN}.json").write_text(json.dumps({"stats": {
         "minecraft:custom": {"minecraft:play_time": 72_000, "minecraft:deaths": 3, "minecraft:walk_one_cm": 1_000,
@@ -358,12 +362,12 @@ def milestone_checks(server: Server, net: HungerNet, args, port: int, steve: str
         watcher.kill()
 
 
-def hiding_checks(server: Server, net: HungerNet, steve: str, steves_chat: list[str]) -> None:
+def hiding_checks(server: Server, net: HungerNet, folder: Path, steve: str, client: subprocess.Popen, steves_chat: list[str]) -> None:
     """After /link hide the player's statistics stay on the server."""
     net.wait_for(lambda: any("off the leaderboards" in line for line in list(steves_chat)), 30, "the answer to /link hide")
     check(steve in net.hidden, "/link hide tells HungerNet")
-    mark = server.send("save-all")  # writes the statistics of who's on
-    server.wait_for(r"Saved the (game|world)", 60, mark)
+    client.kill()  # the server writes a player's statistics when they leave
+    net.wait_for((folder / f"{steve}.json").exists, 60, "the player's statistics file")
     first = len(net.reports)
     server.wait_for(r"Sending everyone's statistics again", 15, server.send("smplink sync"))
     net.wait_for(lambda: any(player["uuid"] == str(VETERAN) for report in net.reports[first:] for player in report["players"]),
@@ -373,7 +377,7 @@ def hiding_checks(server: Server, net: HungerNet, steve: str, steves_chat: list[
     check(steve not in sent, "hidden statistics aren't sent, not even with smplink sync")
 
 
-def player_checks(server: Server, net: HungerNet, args, port: int) -> None:
+def player_checks(server: Server, net: HungerNet, workdir: Path, args, port: int) -> None:
     """A real client joins, runs /link, is linked meanwhile, and runs /unlink."""
     client, chat = join(args, port, "Steve")
 
@@ -397,7 +401,7 @@ def player_checks(server: Server, net: HungerNet, args, port: int) -> None:
         net.wait_for(lambda: any(report["online"] == 1 for report in list(net.reports)), 70, "a report with one player online")
         check(True, "the player is counted")
         milestone_checks(server, net, args, port, asked["uuid"], chat)
-        hiding_checks(server, net, asked["uuid"], chat)
+        hiding_checks(server, net, statistics_folder(workdir, args), asked["uuid"], client, chat)
     except SystemExit:
         print("The client's chat:\n" + "".join(chat), flush=True)
         raise
@@ -486,7 +490,7 @@ def main() -> int:
         command_checks(server, args)
         command_block_checks(server)
         if args.player:
-            player_checks(server, net, args, port)
+            player_checks(server, net, workdir, args, port)
         end_checks(server, net, workdir, folder)
         print(f"OK {args.loader} {args.minecraft}", flush=True)
         return 0
