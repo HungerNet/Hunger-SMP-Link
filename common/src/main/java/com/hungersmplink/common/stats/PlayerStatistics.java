@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  */
 public record PlayerStatistics(
         long playSeconds, long deaths, long playerKills, long mobKills, long distanceCm, long blocksMined,
-        long jumps, long damageDealt, long itemsCrafted, Map<String, Long> topMined, Map<String, Long> topKilled) {
+        long villagerTrades, long jumps, long damageDealt, long itemsCrafted, Map<String, Long> topMined, Map<String, Long> topKilled) {
 
     static final int TOP = 5;
     private static final int TICKS_PER_SECOND = 20;
@@ -37,6 +37,7 @@ public record PlayerStatistics(
                 count(custom.get("minecraft:mob_kills")),
                 distance,
                 sum(section(stats, "minecraft:mined")),
+                count(custom.get("minecraft:traded_with_villager")),
                 count(custom.get("minecraft:jump")),
                 count(custom.get("minecraft:damage_dealt")),
                 sum(section(stats, "minecraft:crafted")),

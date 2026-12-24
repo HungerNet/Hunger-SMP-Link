@@ -91,7 +91,7 @@ hides on Paper, Purpur or Folia. If a player left before that, it's announced wh
 | When | What |
 |---|---|
 | Every minute | How many players are online, the player limit, the server software and versions |
-| With it, for players whose numbers changed | Name, UUID, when they first and last played, and totals from Minecraft's own statistics: time played, deaths, kills, distance, blocks mined, jumps, damage dealt, items crafted, and the most mined blocks and killed mobs |
+| With it, for players whose numbers changed | Name, UUID, when they first and last played, and totals from Minecraft's own statistics: time played, deaths, kills, distance, blocks mined, villager trades, jumps, damage dealt, items crafted, and the most mined blocks and killed mobs |
 | On `/link`, `/link hide`, `/unlink` | The player's name and UUID |
 | When a report wasn't accepted for everyone, and every 5 minutes for hidden players | The player's UUID, to ask whether their statistics are hidden |
 

@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  *
  * <p>The server writes each player's statistics file when they leave and on every autosave, so
  * its modification time says when they changed. The times already sent are kept in
- * {@code storage/sent.json}, so a restart doesn't send everyone again, and the players who hid
+ * {@code storage/sent.json}, so a restart doesn't send everyone again (an update that sends more about them does), and the players who hid
  * their statistics in {@code storage/hidden.json}: those are never sent.
  *
  * <p>Methods that touch files or look up names are for the mod's own threads; {@link #waiting}
@@ -43,6 +43,9 @@ public final class StatisticsTracker {
 
     static final String SENT_FILE = "sent.json";
     static final String HIDDEN_FILE = "hidden.json";
+    /** Raise this when {@link PlayerStatistics} gets something new, so that everyone is sent again. */
+    static final int CONTENTS = 2;
+    private static final String CONTENTS_KEY = "contents";
     /** Mojang limits lookups; the rest wait for the next report. */
     static final int LOOKUPS_PER_PASS = 20;
     /** The report, and with it the player count, waits for the lookups, so they stop after this. */
@@ -232,8 +235,12 @@ public final class StatisticsTracker {
         try {
             String saved = storage.read(SENT_FILE);
             if (saved == null) saved = "{}";
-            for (Map.Entry<String, JsonElement> entry : JsonParser.parseString(saved).getAsJsonObject().entrySet()) {
-                sent.put(UUID.fromString(entry.getKey()), entry.getValue().getAsLong());
+            JsonObject players = JsonParser.parseString(saved).getAsJsonObject();
+            JsonElement contents = players.remove(CONTENTS_KEY);
+            if (contents != null && contents.getAsInt() == CONTENTS) {
+                for (Map.Entry<String, JsonElement> entry : players.entrySet()) {
+                    sent.put(UUID.fromString(entry.getKey()), entry.getValue().getAsLong());
+                }
             }
         } catch (IOException | RuntimeException e) {
             sent.clear(); // everyone is sent once more, which does no harm
@@ -252,6 +259,7 @@ public final class StatisticsTracker {
     private void save() {
         known = sent.size();
         JsonObject object = new JsonObject();
+        object.addProperty(CONTENTS_KEY, CONTENTS);
         sent.forEach((player, modified) -> object.addProperty(player.toString(), modified));
         write(SENT_FILE, object);
     }

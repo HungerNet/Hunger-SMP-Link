@@ -251,7 +251,7 @@ def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> No
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{VETERAN}.json").write_text(json.dumps({"stats": {
         "minecraft:custom": {"minecraft:play_time": 72_000, "minecraft:deaths": 3, "minecraft:walk_one_cm": 1_000,
-                             "minecraft:sprint_one_cm": 500},
+                             "minecraft:sprint_one_cm": 500, "minecraft:traded_with_villager": 9},
         "minecraft:mined": {"minecraft:stone": 40, "minecraft:diamond_ore": 2},
     }, "DataVersion": 1}))
     mark = server.send("smplink sync")
@@ -263,7 +263,8 @@ def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> No
     player = net.wait_for(veteran, 60, f"the statistics in {folder.relative_to(workdir)}")
     stats = player["stats"]
     check(player["name"] == "Veteran", "a player who isn't online is reported by name")
-    check((stats["play_seconds"], stats["deaths"], stats["distance_cm"], stats["blocks_mined"]) == (3600, 3, 1500, 42),
+    check((stats["play_seconds"], stats["deaths"], stats["distance_cm"], stats["blocks_mined"], stats["villager_trades"])
+          == (3600, 3, 1500, 42, 9),
           "their statistics arrive as totals")
     time.sleep(1)
     mark = server.send("smplink status")

@@ -55,7 +55,7 @@ class StatisticsTest {
                 {"DataVersion": 4671, "stats": {
                   "minecraft:custom": {"minecraft:play_time": 1234567, "minecraft:deaths": 4, "minecraft:player_kills": 2,
                     "minecraft:mob_kills": 90, "minecraft:walk_one_cm": 1000, "minecraft:aviate_one_cm": 500, "minecraft:jump": 7,
-                    "minecraft:damage_dealt": 333, "minecraft:leave_game": 12},
+                    "minecraft:damage_dealt": 333, "minecraft:traded_with_villager": 17, "minecraft:leave_game": 12},
                   "minecraft:mined": {"minecraft:stone": 100, "minecraft:dirt": 20, "minecraft:oak_log": 30, "minecraft:sand": 5,
                     "minecraft:gravel": 4, "minecraft:clay": 3, "Bad Id": 900},
                   "minecraft:crafted": {"minecraft:torch": 64, "minecraft:chest": 1},
@@ -65,6 +65,7 @@ class StatisticsTest {
         assertEquals(1500, statistics.distanceCm());
         assertEquals(1062, statistics.blocksMined());
         assertEquals(65, statistics.itemsCrafted());
+        assertEquals(17, statistics.villagerTrades());
         assertEquals(List.of("minecraft:stone", "minecraft:oak_log", "minecraft:dirt", "minecraft:sand", "minecraft:gravel"),
                 List.copyOf(statistics.topMined().keySet()));
         assertEquals(Map.of("minecraft:zombie", 50L), statistics.topKilled());
@@ -101,6 +102,18 @@ class StatisticsTest {
         assertEquals(List.of("Anna"), tracker().changed(10).stream().map(PlayerReport::name).toList()); // also after a restart
         tracker.again(B);
         assertEquals(2, tracker.changed(10).size());
+    }
+
+    @Test
+    void anUpdateThatSendsMoreSendsEveryoneOnce() throws IOException {
+        platform.online.put(A, "Anna");
+        platform.statistics(A, "{}", THEN);
+        new Storage(folder).write("sent.json", "{\"" + A + "\": " + THEN + "}"); // as 1.1.1 wrote it
+        StatisticsTracker tracker = tracker();
+        List<PlayerReport> changed = tracker.changed(10);
+        assertEquals(1, changed.size());
+        tracker.sent(changed);
+        assertEquals(List.of(), tracker().changed(10));
     }
 
     @Test

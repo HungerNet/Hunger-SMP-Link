@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+
+* Villager trades: the mod sends how often a player traded with villagers, for the new leaderboard
+  on hungersmp.com. After the update it sends everyone once more, so nobody has to join first.
+
 ## 1.1.1
 
 * `/link hide` really stops the mod from sending the player's statistics. Until now HungerNet
