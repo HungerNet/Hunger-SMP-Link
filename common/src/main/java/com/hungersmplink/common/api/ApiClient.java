@@ -194,6 +194,7 @@ public final class ApiClient implements AutoCloseable {
         stats.addProperty("distance_cm", statistics.distanceCm());
         stats.addProperty("blocks_mined", statistics.blocksMined());
         stats.addProperty("villager_trades", statistics.villagerTrades());
+        if (player.centilevels() != null) stats.addProperty("xp_centilevels", player.centilevels());
         stats.addProperty("jumps", statistics.jumps());
         stats.addProperty("damage_dealt", statistics.damageDealt());
         stats.addProperty("items_crafted", statistics.itemsCrafted());

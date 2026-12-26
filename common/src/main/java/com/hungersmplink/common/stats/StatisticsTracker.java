@@ -43,8 +43,8 @@ public final class StatisticsTracker {
 
     static final String SENT_FILE = "sent.json";
     static final String HIDDEN_FILE = "hidden.json";
-    /** Raise this when {@link PlayerStatistics} gets something new, so that everyone is sent again. */
-    static final int CONTENTS = 2;
+    /** Raise this when {@link PlayerReport} gets something new, so that everyone is sent again. */
+    static final int CONTENTS = 3;
     private static final String CONTENTS_KEY = "contents";
     /** Mojang limits lookups; the rest wait for the next report. */
     static final int LOOKUPS_PER_PASS = 20;
@@ -108,7 +108,8 @@ public final class StatisticsTracker {
             Instant lastSeen = Instant.ofEpochMilli(entry.modified());
             Instant firstSeen = platform.firstJoined(entry.player());
             if (firstSeen == null) firstSeen = Instant.ofEpochMilli(entry.created());
-            reports.add(new PlayerReport(entry.player(), name, firstSeen.isAfter(lastSeen) ? lastSeen : firstSeen, lastSeen, statistics));
+            reports.add(new PlayerReport(entry.player(), name, firstSeen.isAfter(lastSeen) ? lastSeen : firstSeen, lastSeen, statistics,
+                    Experience.centilevels(entry.file(), entry.player())));
         }
         if (nameless) save();
         return reports;
