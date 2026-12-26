@@ -10,7 +10,8 @@ Then, over the real server console:
 
 1. without a token the mod says how to connect, and sends nothing;
 2. ``smplink setup <token>`` connects: the report carries the token, the platform and the version;
-3. a statistics file in the folder where this Minecraft version keeps them arrives as totals;
+3. a statistics file in the folder where this Minecraft version keeps them arrives as totals, with the
+   level from the player's own file;
 4. ``smplink status`` shows the connection; ``link`` is refused for the console;
 5. after ``/reload`` the commands still work;
 6. a command block can't run ``smplink`` (it could delete the token);
@@ -26,11 +27,13 @@ Requires only the standard library. Exit code 0 = pass.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -246,6 +249,19 @@ def statistics_folder(workdir: Path, args) -> Path:
     return workdir / ("world/stats" if args.minecraft.startswith("1.") else "world/players/stats")
 
 
+def player_folder(workdir: Path, args) -> Path:
+    """Where the server keeps a player's own file: <world>/players/data, or <world>/playerdata."""
+    return workdir / ("world/playerdata" if args.minecraft.startswith("1.") else "world/players/data")
+
+
+def player_file(level: int, progress: float) -> bytes:
+    """The part of a player's file (NBT) that says what level they have."""
+    def tag(kind: int, name: str, value: bytes) -> bytes:
+        return bytes([kind]) + struct.pack(">H", len(name)) + name.encode() + value
+
+    return gzip.compress(tag(10, "", tag(3, "XpLevel", struct.pack(">i", level)) + tag(5, "XpP", struct.pack(">f", progress)) + b"\0"))
+
+
 def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> None:
     folder = statistics_folder(workdir, args)
     folder.mkdir(parents=True, exist_ok=True)
@@ -254,6 +270,9 @@ def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> No
                              "minecraft:sprint_one_cm": 500, "minecraft:traded_with_villager": 9},
         "minecraft:mined": {"minecraft:stone": 40, "minecraft:diamond_ore": 2},
     }, "DataVersion": 1}))
+    own = player_folder(workdir, args)
+    own.mkdir(parents=True, exist_ok=True)
+    (own / f"{VETERAN}.dat").write_bytes(player_file(34, 0.5))
     mark = server.send("smplink sync")
     server.wait_for(r"Sending everyone's statistics again", 15, mark)
 
@@ -266,6 +285,7 @@ def statistics_checks(server: Server, net: HungerNet, workdir: Path, args) -> No
     check((stats["play_seconds"], stats["deaths"], stats["distance_cm"], stats["blocks_mined"], stats["villager_trades"])
           == (3600, 3, 1500, 42, 9),
           "their statistics arrive as totals")
+    check(stats.get("xp_centilevels") == 3450, "and the level they have")
     time.sleep(1)
     mark = server.send("smplink status")
     server.wait_for(rf"Connected as {SERVER_NAME}", 15, mark)
@@ -363,12 +383,13 @@ def milestone_checks(server: Server, net: HungerNet, args, port: int, steve: str
         watcher.kill()
 
 
-def hiding_checks(server: Server, net: HungerNet, folder: Path, steve: str, client: subprocess.Popen, steves_chat: list[str]) -> None:
+def hiding_checks(server: Server, net: HungerNet, folder: Path, own: Path, steve: str, client: subprocess.Popen, steves_chat: list[str]) -> None:
     """After /link hide the player's statistics stay on the server."""
     net.wait_for(lambda: any("off the leaderboards" in line for line in list(steves_chat)), 30, "the answer to /link hide")
     check(steve in net.hidden, "/link hide tells HungerNet")
     client.kill()  # the server writes a player's statistics when they leave
     net.wait_for((folder / f"{steve}.json").exists, 60, "the player's statistics file")
+    check((own / f"{steve}.dat").exists(), f"the server keeps the player's own file in {own.name}")
     first = len(net.reports)
     server.wait_for(r"Sending everyone's statistics again", 15, server.send("smplink sync"))
     net.wait_for(lambda: any(player["uuid"] == str(VETERAN) for report in net.reports[first:] for player in report["players"]),
@@ -402,7 +423,7 @@ def player_checks(server: Server, net: HungerNet, workdir: Path, args, port: int
         net.wait_for(lambda: any(report["online"] == 1 for report in list(net.reports)), 70, "a report with one player online")
         check(True, "the player is counted")
         milestone_checks(server, net, args, port, asked["uuid"], chat)
-        hiding_checks(server, net, statistics_folder(workdir, args), asked["uuid"], client, chat)
+        hiding_checks(server, net, statistics_folder(workdir, args), player_folder(workdir, args), asked["uuid"], client, chat)
     except SystemExit:
         print("The client's chat:\n" + "".join(chat), flush=True)
         raise

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+* Current XP: the mod sends the level each player has right now, with the progress to the next one,
+  for the new leaderboard on hungersmp.com. It's read from the player's own file, because
+  Minecraft's statistics don't have it; nothing else in that file is used. After the update everyone
+  is sent once more, so nobody has to join first.
+
 ## 1.2.0
 
 * Villager trades: the mod sends how often a player traded with villagers, for the new leaderboard

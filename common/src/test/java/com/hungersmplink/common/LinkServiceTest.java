@@ -87,6 +87,7 @@ class LinkServiceTest {
     void reportsThePlayerCountAndChangedStatistics() throws IOException {
         platform.online.put(STEVE, "Steve");
         platform.statistics(STEVE, STATS, 1_700_000_000_000L);
+        PlayerFile.write(platform.folder.resolve("world").resolve("playerdata"), STEVE, 34, 0.5f);
         start(FakeApi.TOKEN);
         service.report();
         FakeApi.Request request = api.requests.getFirst();
@@ -100,6 +101,7 @@ class LinkServiceTest {
         assertEquals("Steve", steve.get("name").getAsString());
         assertEquals("2023-11-14T22:13:20Z", steve.get("last_seen").getAsString());
         assertEquals(3600, steve.getAsJsonObject("stats").get("play_seconds").getAsLong());
+        assertEquals(3450, steve.getAsJsonObject("stats").get("xp_centilevels").getAsLong());
         assertTrue(log.contains("INFO Connected to HungerNet as Hunger SMP"), log.toString());
 
         service.report(); // nothing changed: still a report, without players

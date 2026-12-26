@@ -26,6 +26,8 @@ final class FakePlatform implements Platform {
     final List<LinkMessage> broadcasts = new CopyOnWriteArrayList<>();
 
     volatile int maxPlayers = 50;
+    /** Where in the world the statistics are. */
+    volatile String stats = "stats";
 
     FakePlatform(Path folder) throws IOException {
         this.folder = folder;
@@ -55,7 +57,7 @@ final class FakePlatform implements Platform {
 
     @Override
     public Path statisticsFolder() {
-        return folder.resolve("world").resolve("stats");
+        return folder.resolve("world").resolve(stats);
     }
 
     @Override

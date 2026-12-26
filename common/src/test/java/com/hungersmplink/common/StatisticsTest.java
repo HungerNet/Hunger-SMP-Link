@@ -13,11 +13,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StatisticsTest {
@@ -108,12 +110,48 @@ class StatisticsTest {
     void anUpdateThatSendsMoreSendsEveryoneOnce() throws IOException {
         platform.online.put(A, "Anna");
         platform.statistics(A, "{}", THEN);
-        new Storage(folder).write("sent.json", "{\"" + A + "\": " + THEN + "}"); // as 1.1.1 wrote it
+        new Storage(folder).write("sent.json", "{\"contents\": 2, \"" + A + "\": " + THEN + "}"); // as 1.2.0 wrote it
         StatisticsTracker tracker = tracker();
         List<PlayerReport> changed = tracker.changed(10);
         assertEquals(1, changed.size());
         tracker.sent(changed);
         assertEquals(List.of(), tracker().changed(10));
+    }
+
+    private Long centilevels() {
+        return tracker().changed(10).getFirst().centilevels();
+    }
+
+    @Test
+    void theLevelComesFromThePlayersOwnFile() throws IOException {
+        platform.online.put(A, "Anna");
+        platform.statistics(A, "{}", THEN);
+        assertNull(centilevels()); // the player is sent all the same
+        Path old = folder.resolve("world").resolve("playerdata");
+        PlayerFile.write(old, A, 34, 0.619f);
+        assertEquals(3461, centilevels());
+        PlayerFile.write(old, A, 29, 0.99999994f);
+        assertEquals(2999, centilevels());
+        PlayerFile.write(old, A, -1, Float.NaN);
+        assertEquals(0, centilevels());
+        PlayerFile.write(old, A, Integer.MAX_VALUE, 7);
+        assertEquals(Integer.MAX_VALUE * 100L + 99, centilevels());
+
+        byte[] whole = Files.readAllBytes(old.resolve(A + ".dat"));
+        Files.write(old.resolve(A + ".dat"), Arrays.copyOf(whole, 60));
+        assertNull(centilevels());
+        Files.writeString(old.resolve(A + ".dat"), "not a player");
+        assertNull(centilevels());
+    }
+
+    @Test
+    void theLevelIsFoundWhereNewerVersionsKeepIt() throws IOException {
+        platform.online.put(A, "Anna");
+        platform.stats = "players/stats";
+        Files.createDirectories(platform.statisticsFolder());
+        platform.statistics(A, "{}", THEN);
+        PlayerFile.write(folder.resolve("world").resolve("players").resolve("data"), A, 50, 0.5f);
+        assertEquals(5050, centilevels());
     }
 
     @Test
