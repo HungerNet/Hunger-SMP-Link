@@ -4,6 +4,8 @@ Connects the Hunger SMP Minecraft server to [HungerNet](https://hungernet.dev):
 
 * **Account linking.** A player types `/link`, clicks the message, and their Minecraft account
   belongs to their HungerNet account.
+* **Link reminders.** Players who haven't linked are told how when they join, and again every
+  30 minutes. The message and the interval are yours to choose.
 * **Leaderboards and player pages** on [hungersmp.com](https://hungersmp.com/leaderboards), from
   the statistics Minecraft already keeps and the level each player has. Players can take theirs down with `/link hide`.
 * **Milestones.** When a player reaches one, such as 100 hours played or 1,000 mob kills,
@@ -78,6 +80,10 @@ api-url: https://api.hungernet.dev/api/v1
 report-seconds: 60         # 30 to 120
 statistics: true           # false: only the player count; linking works either way
 announce-milestones: true  # tell everyone in the chat when a player reaches one
+# what players who haven't linked are told when they join; "" turns it off.
+# takes colour codes: &a, &l, &#ff8800, ... Web addresses and /link can be clicked
+link-reminder-message: "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it."
+link-reminder-minutes: 30  # and how often again while they're on; 0: only when they join
 debug: false               # logs every request, never the token
 ```
 
@@ -93,6 +99,7 @@ hides on Paper, Purpur or Folia. If a player left before that, it's announced wh
 | Every minute | How many players are online, the player limit, the server software and versions |
 | With it, for players whose numbers changed | Name, UUID, when they first and last played, and totals from Minecraft's own statistics: time played, deaths, kills, distance, blocks mined, villager trades, jumps, damage dealt, items crafted, and the most mined blocks and killed mobs. Also the experience level they have |
 | On `/link`, `/link hide`, `/unlink` | The player's name and UUID |
+| When a player joins, and every `link-reminder-minutes` while they're on | The player's UUID, to ask whether they're linked. Not with reminders turned off |
 | When a report wasn't accepted for everyone, and every 5 minutes for hidden players | The player's UUID, to ask whether their statistics are hidden |
 
 It never sends chat, positions, inventories or IP addresses. For someone who last played so long

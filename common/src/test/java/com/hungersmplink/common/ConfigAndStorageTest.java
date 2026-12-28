@@ -50,6 +50,19 @@ class ConfigAndStorageTest {
     }
 
     @Test
+    void linkReminders() throws IOException {
+        Config config = load("link-reminder-message: \"Hi\\nthere\"\nlink-reminder-minutes: 5\n");
+        assertEquals("Hi\nthere", config.linkReminderMessage());
+        assertEquals(5, config.linkReminderMinutes());
+        assertEquals(Config.DEFAULT_LINK_REMINDER, load("debug: true").linkReminderMessage()); // an older file
+        assertEquals("", load("link-reminder-message: \"\"").linkReminderMessage());
+        assertEquals("", load("link-reminder-message:").linkReminderMessage());
+        assertEquals(0, load("link-reminder-minutes: -1").linkReminderMinutes());
+        assertEquals(1440, load("link-reminder-minutes: 9000").linkReminderMinutes());
+        assertTrue(assertThrows(IOException.class, () -> load("link-reminder-minutes: often")).getMessage().contains("link-reminder-minutes"));
+    }
+
+    @Test
     void theTokenOnlyTravelsEncrypted() throws IOException {
         for (String local : List.of("http://localhost:8000/api/v1", "http://127.0.0.1:8000", "http://[::1]:8000")) {
             assertEquals(local, load("api-url: \"" + local + "\"").apiUrl().toString());
@@ -85,6 +98,32 @@ class ConfigAndStorageTest {
         assertNull(storage.token());
         storage.deleteToken();
         storage.deleteToken();
+    }
+
+    /** The text after the mod's name: colour, styles and what a click does, per piece. */
+    private static String pieces(String text) {
+        return LinkMessage.reminder(text, true).segments().stream().skip(2).map(piece -> {
+            LinkMessage.Style style = piece.style();
+            return "[" + (style.rgb() == null ? "" : String.format("%06x ", style.rgb())) + (style.bold() ? "bold " : "")
+                    + (style.italic() ? "italic " : "") + (piece.url() != null ? "opens " + piece.url() + " " : "")
+                    + (piece.command() != null ? "runs " + piece.command() + " " : "") + piece.text() + "]";
+        }).collect(java.util.stream.Collectors.joining());
+    }
+
+    @Test
+    void remindersCanBeFormatted() {
+        assertEquals("[Type ][runs /link /link][ now]", pieces("Type /link now"));
+        assertEquals("[55ff55 a][55ff55 bold b][ff8800 c][italic d][e]", pieces("&aa&lb&#FF8800c&r&od&re"));
+        assertEquals("[55ff55 bold runs /link /link][.]", pieces("&a&l/link&r."));
+        assertEquals("[runs /link hide /link hide][ ][runs /link /link][ showing]", pieces("/link hide /link showing"));
+        assertEquals("[you & me, Q&A, &z &#12 &]", pieces("you & me, Q&A, &z &#12 &"));
+        assertEquals("[/linked x/link /link/x]", pieces("/linked x/link /link/x"));
+        assertEquals("[opens https://x.gg/link https://x.gg/link][, ok]", pieces("https://x.gg/link, ok"));
+        assertEquals("[ff5555 opens https://x.gg/?a=1&b=2 https://x.gg/?a=1&b=2][ff5555 !]", pieces("&chttps://x.gg/?a=1&b=2!"));
+        assertEquals("[opens https://x.gg https://x.gg][ff5555 z]", pieces("https://x.gg&cz"));
+        assertEquals("[https://x.gg/{a} https://]", pieces("https://x.gg/{a} https://"));
+        assertEquals("Hunger SMP Link » Hi", LinkMessage.reminder("&aHi", true).plain());
+        assertEquals("    Hi", LinkMessage.reminder("&aHi", false).plain());
     }
 
     @Test
