@@ -17,17 +17,20 @@ import java.util.Set;
  * {@code config.yaml} in the mod's folder. A missing file is created from the template bundled at
  * {@code /autogen/config.yaml}; an existing one is never overwritten.
  */
-public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean announceMilestones, boolean debug) {
+public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean announceMilestones,
+                     String linkReminderMessage, int linkReminderMinutes, boolean debug) {
 
     public static final String DEFAULT_API_URL = "https://api.hungernet.dev/api/v1";
     /** The site shows a server as offline (or asks it directly) after three minutes without a report. */
     static final int MIN_REPORT_SECONDS = 30;
     static final int MAX_REPORT_SECONDS = 120;
+    static final String DEFAULT_LINK_REMINDER = "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it.";
+    static final int MAX_LINK_REMINDER_MINUTES = 1_440;
 
     private static final Set<String> LOCAL = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
     public static Config defaults() {
-        return new Config(URI.create(DEFAULT_API_URL), 60, true, true, false);
+        return new Config(URI.create(DEFAULT_API_URL), 60, true, true, DEFAULT_LINK_REMINDER, 30, false);
     }
 
     /** @throws IOException with a message for the server's admin when the file can't be used */
@@ -50,9 +53,12 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
         if (!(loaded instanceof Map<?, ?> values)) throw new IOException("config.yaml must be a list of \"name: value\" lines");
         return new Config(
                 apiUrl(text(values, "api-url", DEFAULT_API_URL)),
-                seconds(text(values, "report-seconds", "60")),
+                number(values, "report-seconds", 60, MIN_REPORT_SECONDS, MAX_REPORT_SECONDS),
                 yes(values, "statistics", true),
                 yes(values, "announce-milestones", true),
+                // Left empty it's off, with or without quotes; only a missing line means the default.
+                values.containsKey("link-reminder-message") ? text(values, "link-reminder-message", "") : DEFAULT_LINK_REMINDER,
+                number(values, "link-reminder-minutes", 30, 0, MAX_LINK_REMINDER_MINUTES),
                 yes(values, "debug", false));
     }
 
@@ -76,11 +82,12 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
         throw new IOException("api-url must start with https:// (the server's token is sent to it)");
     }
 
-    private static int seconds(String value) throws IOException {
+    private static int number(Map<?, ?> values, String name, int fallback, int min, int max) throws IOException {
+        String value = text(values, name, Integer.toString(fallback));
         try {
-            return Math.clamp(Long.parseLong(value), MIN_REPORT_SECONDS, MAX_REPORT_SECONDS);
+            return Math.clamp(Long.parseLong(value), min, max);
         } catch (NumberFormatException e) {
-            throw new IOException("report-seconds must be a whole number, not " + value);
+            throw new IOException(name + " must be a whole number, not " + value);
         }
     }
 

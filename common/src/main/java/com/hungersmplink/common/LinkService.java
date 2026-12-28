@@ -51,10 +51,10 @@ public final class LinkService implements AutoCloseable {
     static final Duration ASK_HIDDEN_EVERY = Duration.ofMinutes(5);
 
     /** How often things repeat; shorter in tests. */
-    public record Timing(long firstReportMs, long reportMs, long pollMs) {
+    public record Timing(long firstReportMs, long reportMs, long pollMs, long joinsMs) {
 
         static Timing of(Config config) {
-            return new Timing(5_000, config.reportSeconds() * 1_000L, 10_000);
+            return new Timing(5_000, config.reportSeconds() * 1_000L, 10_000, 2_000);
         }
     }
 
@@ -66,6 +66,7 @@ public final class LinkService implements AutoCloseable {
     private final Timing timing;
     private final StatisticsTracker tracker;
     private final PlayerCommands players;
+    private final LinkReminders reminders;
     // Only used while reporting.
     private final WaitingMilestones waitingMilestones;
     /** Whose settings to ask for: a report came back with fewer players accepted, or they're hidden. */
@@ -104,6 +105,7 @@ public final class LinkService implements AutoCloseable {
             return thread;
         });
         this.players = new PlayerCommands(this, platform);
+        this.reminders = new LinkReminders(this, platform);
     }
 
     // Starting, reloading, stopping -----------------------------------------------------------
@@ -122,6 +124,8 @@ public final class LinkService implements AutoCloseable {
         schedule();
         long poll = timing().pollMs();
         threads.scheduleWithFixedDelay(guarded(players::poll), poll, poll, TimeUnit.MILLISECONDS);
+        long joins = timing().joinsMs();
+        threads.scheduleWithFixedDelay(guarded(() -> remind(Instant.now())), joins, joins, TimeUnit.MILLISECONDS);
     }
 
     /** Re-reads config.yaml and the token. Throws with a message for the admin; then nothing changed. */
@@ -312,6 +316,11 @@ public final class LinkService implements AutoCloseable {
             return "HungerNet refused the token: it was replaced or revoked. Create a new one under Admin > Minecraft, then run: smplink setup <token>";
         }
         return "HungerNet answered with an error (" + e.status() + ": " + e.getMessage() + "); trying again every minute";
+    }
+
+    /** Reminds whoever just joined, or was last reminded long enough ago, to link their account. */
+    void remind(Instant now) {
+        reminders.run(now);
     }
 
     // For the commands ------------------------------------------------------------------------

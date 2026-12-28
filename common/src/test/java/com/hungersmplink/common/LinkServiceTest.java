@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -55,13 +56,13 @@ class LinkServiceTest {
         return folder.resolve("config");
     }
 
-    /** Starts the mod; reports happen only when a test asks ({@code reportMs} is a minute). */
+    /** Starts the mod; reports and reminders happen only when a test asks (theirs is a minute). */
     private void start(String token) throws IOException {
         Files.createDirectories(config());
         Files.writeString(config().resolve("config.yaml"), "api-url: " + api.url() + "\n");
         if (token != null) new Storage(config()).saveToken(token);
         service = new LinkService(config(), platform, "1.0.0", (level, message) -> log.add(level + " " + message),
-                player -> NameLookup.Answer.UNKNOWN, new LinkService.Timing(60_000, 60_000, 50));
+                player -> NameLookup.Answer.UNKNOWN, new LinkService.Timing(60_000, 60_000, 50, 60_000));
         service.start();
     }
 
@@ -529,6 +530,80 @@ class LinkServiceTest {
         eventually(() -> platform.said("can't be reached right now"), "unreachable");
         // Details are for the console, not for players.
         assertFalse(platform.said("127.0.0.1"));
+    }
+
+    // Reminders
+
+    private static final Instant NOON = Instant.parse("2026-01-01T12:00:00Z");
+    private static final String REMINDER = "Hunger SMP Link » " + Config.DEFAULT_LINK_REMINDER;
+
+    /** How many reminders were sent by {@code minute} past noon. */
+    private int remindedBy(int minute) {
+        service.remind(NOON.plusSeconds(minute * 60L));
+        return platform.chat.size();
+    }
+
+    private void reload(String yaml) throws IOException {
+        Files.writeString(config().resolve("config.yaml"), "api-url: " + api.url() + "\n" + yaml);
+        assertTrue(plain(service.console("reload")).contains("✔"));
+    }
+
+    @Test
+    void unlinkedPlayersAreRemindedOnJoiningAndThenAtTheInterval() throws IOException {
+        api.link(ALEX.toString(), "alex");
+        platform.online.put(STEVE, "Steve");
+        platform.online.put(ALEX, "Alex");
+        start(FakeApi.TOKEN);
+        assertEquals(1, remindedBy(0));
+        assertEquals(List.of(REMINDER), platform.chat);
+        int asked = api.requests.size();
+        assertEquals(1, remindedBy(29));
+        assertEquals(asked, api.requests.size(), "HungerNet is only asked when a reminder is due");
+        assertEquals(2, remindedBy(30));
+        assertEquals(2, remindedBy(31));
+
+        // Whoever comes back is told at once.
+        platform.online.remove(STEVE);
+        assertEquals(2, remindedBy(32));
+        platform.online.put(STEVE, "Steve");
+        assertEquals(3, remindedBy(33));
+
+        // Linked meanwhile, and undone again.
+        api.link(STEVE.toString(), "steve");
+        assertEquals(3, remindedBy(63));
+        api.linked.remove(STEVE.toString());
+        assertEquals(4, remindedBy(93));
+    }
+
+    @Test
+    void theReminderIsConfigurable() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        start(FakeApi.TOKEN);
+        reload("link-reminder-message: \"\"\n");
+        assertEquals(0, remindedBy(0));
+        assertEquals(List.of(), api.requests);
+        reload("link-reminder-message: \"Join us!\\nType /link\"\nlink-reminder-minutes: 0\n");
+        assertEquals(2, remindedBy(1));
+        assertEquals(List.of("Hunger SMP Link » Join us!", "Type /link"), platform.chat);
+        assertEquals(2, remindedBy(5000), "only on joining");
+        reload("link-reminder-minutes: 5\n");
+        assertEquals(3, remindedBy(5001));
+        assertEquals(3, remindedBy(5005));
+        assertEquals(4, remindedBy(5006));
+    }
+
+    @Test
+    void nobodyIsRemindedWhileHungerNetCannotSayWhoIsLinked() throws IOException {
+        platform.online.put(STEVE, "Steve");
+        start(null);
+        assertEquals(0, remindedBy(0));
+        service.console("setup", FakeApi.TOKEN);
+        api.broken = 503;
+        assertEquals(0, remindedBy(1));
+        api.broken = 0;
+        service.remind(NOON.plusSeconds(90));
+        assertEquals(List.of(), platform.chat, "not asked again at once");
+        assertEquals(1, remindedBy(2));
     }
 
     private static void sleep(long milliseconds) {

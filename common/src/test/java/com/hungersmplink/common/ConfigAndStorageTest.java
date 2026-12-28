@@ -50,6 +50,19 @@ class ConfigAndStorageTest {
     }
 
     @Test
+    void linkReminders() throws IOException {
+        Config config = load("link-reminder-message: \"Hi\\nthere\"\nlink-reminder-minutes: 5\n");
+        assertEquals("Hi\nthere", config.linkReminderMessage());
+        assertEquals(5, config.linkReminderMinutes());
+        assertEquals(Config.DEFAULT_LINK_REMINDER, load("debug: true").linkReminderMessage()); // an older file
+        assertEquals("", load("link-reminder-message: \"\"").linkReminderMessage());
+        assertEquals("", load("link-reminder-message:").linkReminderMessage());
+        assertEquals(0, load("link-reminder-minutes: -1").linkReminderMinutes());
+        assertEquals(1440, load("link-reminder-minutes: 9000").linkReminderMinutes());
+        assertTrue(assertThrows(IOException.class, () -> load("link-reminder-minutes: often")).getMessage().contains("link-reminder-minutes"));
+    }
+
+    @Test
     void theTokenOnlyTravelsEncrypted() throws IOException {
         for (String local : List.of("http://localhost:8000/api/v1", "http://127.0.0.1:8000", "http://[::1]:8000")) {
             assertEquals(local, load("api-url: \"" + local + "\"").apiUrl().toString());

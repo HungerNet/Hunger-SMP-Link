@@ -10,6 +10,7 @@ Minecraft version (1.21.11, 26.1.2, 26.2, 26.3, 26.4, 26.4.1). It is built the s
 common/                 everything that isn't loader-specific, + tests
   LinkService           the reporting loop, connecting, trouble and recovery
   PlayerCommands        /link and /unlink      ConsoleCommands   smplink
+  LinkReminders         tells players who haven't linked, on joining and while they're on
   api/                  ApiClient: HungerNet's /minecraft/bridge   Milestone: what an answer may put in the chat
   stats/                StatisticsTracker: reads the world's stats folder, notices changes
   message/              LinkMessage: the output model each loader renders

@@ -17,6 +17,12 @@
 #   Tell everyone in the chat when a player who's on reaches a milestone, such as 100 hours
 #   played or 1,000 mob kills. HungerNet decides which there are. Players who hid their
 #   statistics aren't announced, nor are those vanished by a Paper, Purpur or Folia plugin.
+# link-reminder-message:
+#   What players who haven't linked a HungerNet account are told when they join, and again while
+#   they're on. Only they see it. With "" nobody is reminded. For several lines, write \n
+#   between them.
+# link-reminder-minutes:
+#   How often they're told again, in minutes, up to 1440 (a day). With 0 only when they join.
 # debug:
 #   Log every request (never the token).
 
@@ -24,4 +30,6 @@ api-url: https://api.hungernet.dev/api/v1
 report-seconds: 60
 statistics: true
 announce-milestones: true
+link-reminder-message: "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it."
+link-reminder-minutes: 30
 debug: false
