@@ -4,9 +4,10 @@
 
 * Link reminders: players who haven't linked a HungerNet account are told how when they join, and
   again every 30 minutes while they're on. `link-reminder-message` and `link-reminder-minutes` in
-  `config.yaml` change the text and the interval; an empty message turns reminders off. They're on
-  after the update: a config file from an earlier version works without the two lines, and can have
-  them added.
+  `config.yaml` change the text and the interval; an empty message turns reminders off. The
+  message takes colour codes such as `&a`, `&l` and `&#ff8800`, and `/link` and web addresses in it
+  can be clicked. Reminders are on after the update: a config file from an earlier version works
+  without the two lines, and can have them added.
 
 ## 1.3.0
 

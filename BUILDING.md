@@ -13,7 +13,7 @@ common/                 everything that isn't loader-specific, + tests
   LinkReminders         tells players who haven't linked, on joining and while they're on
   api/                  ApiClient: HungerNet's /minecraft/bridge   Milestone: what an answer may put in the chat
   stats/                StatisticsTracker: reads the world's stats folder, notices changes
-  message/              LinkMessage: the output model each loader renders
+  message/              LinkMessage: the output model each loader renders   FormattedText: & codes in the config
   Platform              what a loader provides (players, folders, scheduling, sending messages)
 paper/                  Paper/Purpur/Folia plugin + plugin.yml
 fabric/

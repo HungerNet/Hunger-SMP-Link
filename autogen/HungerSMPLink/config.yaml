@@ -20,7 +20,9 @@
 # link-reminder-message:
 #   What players who haven't linked a HungerNet account are told when they join, and again while
 #   they're on. Only they see it. With "" nobody is reminded. For several lines, write \n
-#   between them.
+#   between them. Web addresses and /link can be clicked. Keep the quotes: colours need them.
+#   Colours are &0 to &f, or &#ff8800 for any other; &l is bold, &o italic, &n underlined,
+#   &m struck through, &k scrambled, and &r ends them all. Example: "&aType &l/link&r to join in"
 # link-reminder-minutes:
 #   How often they're told again, in minutes, up to 1440 (a day). With 0 only when they join.
 # debug:

@@ -18,12 +18,24 @@ final class FabricMessages {
         MutableComponent line = Component.empty();
         for (LinkMessage.Segment segment : message.segments()) {
             MutableComponent part = Component.literal(segment.text()).withStyle(color(segment.tone()));
-            if (segment.bold()) part = part.withStyle(ChatFormatting.BOLD);
+            LinkMessage.Style look = segment.style();
+            if (look.rgb() != null) part = part.withStyle(style -> style.withColor(look.rgb().intValue()));
+            if (look.italic()) part = part.withStyle(ChatFormatting.ITALIC);
+            if (look.underlined()) part = part.withStyle(ChatFormatting.UNDERLINE);
+            if (look.strikethrough()) part = part.withStyle(ChatFormatting.STRIKETHROUGH);
+            if (look.obfuscated()) part = part.withStyle(ChatFormatting.OBFUSCATED);
+            if (segment.bold() || look.bold()) part = part.withStyle(ChatFormatting.BOLD);
             if (segment.url() != null) {
                 Component address = Component.literal(segment.url()).withStyle(ChatFormatting.GRAY);
                 part = part.withStyle(style -> style.withUnderlined(true)
                         .withClickEvent(new ClickEvent.OpenUrl(URI.create(segment.url())))
                         .withHoverEvent(new HoverEvent.ShowText(address)));
+            }
+            if (segment.command() != null) {
+                Component hint = Component.literal("Click to run " + segment.command()).withStyle(ChatFormatting.GRAY);
+                part = part.withStyle(style -> style.withUnderlined(true)
+                        .withClickEvent(new ClickEvent.RunCommand(segment.command()))
+                        .withHoverEvent(new HoverEvent.ShowText(hint)));
             }
             line.append(part);
         }

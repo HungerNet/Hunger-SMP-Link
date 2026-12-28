@@ -409,6 +409,9 @@ def player_checks(server: Server, net: HungerNet, workdir: Path, args, port: int
     try:
         net.wait_for(said("isn't linked to HungerNet yet"), 90, f"the reminder to link; the client said {chat}")
         check(True, "a player who hasn't linked is told on joining")
+        reminder = next(line for line in list(chat) if "isn't linked to HungerNet yet" in line)
+        check("#12ab34" in reminder.lower() and "&" not in reminder and "run_command" in reminder,
+              "in the configured colour, with a /link to click")
         net.wait_for(lambda: net.codes, 90, f"/link from the game; the client said {chat}")
         asked = next(iter(net.codes.values()))
         check(asked["name"] == "Steve", "/link asks for a code for the player who typed it")
@@ -504,7 +507,8 @@ def main() -> int:
     shutil.rmtree(folder, ignore_errors=True)
     shutil.rmtree(workdir / "world", ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "config.yaml").write_text(f"api-url: {net.url}\nreport-seconds: 30\n")
+    (folder / "config.yaml").write_text(f"api-url: {net.url}\nreport-seconds: 30\n"
+                                        "link-reminder-message: \"&#12ab34Your account isn't linked to HungerNet yet.&r Type &l/link\"\n")
 
     server = Server(workdir, args.java, args.memory)
     try:

@@ -1,5 +1,6 @@
 package com.hungersmplink.common.message;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -15,6 +16,7 @@ import java.util.List;
  *   ✖ HungerNet can't be reached                      ERROR
  *   › /link hide                                      USAGE
  *   ★ Steve reached 100 hours played                  MILESTONE  opens {@link #url}
+ * Hunger SMP Link » Type /link to link your account   REMINDER   an admin's text, see {@link FormattedText}
  * </pre>
  *
  * The glyphs and indentation carry the meaning, so the output reads fine where colours are not
@@ -23,13 +25,27 @@ import java.util.List;
  */
 public record LinkMessage(Kind kind, String text, String value, String url) {
 
-    public enum Kind { HEADER, SUCCESS, INFO, DETAIL, LINK, WARNING, ERROR, USAGE, MILESTONE }
+    public enum Kind { HEADER, SUCCESS, INFO, DETAIL, LINK, WARNING, ERROR, USAGE, MILESTONE, REMINDER }
 
     /** Semantic colour of a segment; Paper and Fabric map these to the same colours. */
     public enum Tone { BRAND, TEXT, MUTED, VALUE, COMMAND, SUCCESS, WARNING, ERROR }
 
-    /** A piece of a rendered line. With a {@code url}, clicking it opens that page. */
-    public record Segment(String text, Tone tone, boolean bold, String url) {
+    /** What an admin's formatting codes ask for. {@code rgb} is null for the {@link Tone}'s colour. */
+    public record Style(Integer rgb, boolean bold, boolean italic, boolean underlined, boolean strikethrough, boolean obfuscated) {
+
+        public static final Style NONE = color(null);
+
+        static Style color(Integer rgb) {
+            return new Style(rgb, false, false, false, false, false);
+        }
+    }
+
+    /** A piece of a rendered line. Clicking it opens {@code url} or runs {@code command}, if there is one. */
+    public record Segment(String text, Tone tone, boolean bold, String url, String command, Style style) {
+
+        Segment(String text, Tone tone, boolean bold, String url) {
+            this(text, tone, bold, url, null, Style.NONE);
+        }
 
         Segment(String text, Tone tone) {
             this(text, tone, false, null);
@@ -56,6 +72,11 @@ public record LinkMessage(Kind kind, String text, String value, String url) {
         return new LinkMessage(Kind.MILESTONE, player, title, web(url));
     }
 
+    /** One line of an admin's text, which may have formatting codes. Only the first names the mod. */
+    public static LinkMessage reminder(String text, boolean first) {
+        return new LinkMessage(Kind.REMINDER, text, first ? BRAND : null, null);
+    }
+
     private static String web(String url) {
         return url != null && (url.startsWith("https://") || url.startsWith("http://")) ? url : null;
     }
@@ -75,6 +96,13 @@ public record LinkMessage(Kind kind, String text, String value, String url) {
                     : List.of(new Segment("  › ", Tone.MUTED), new Segment(text, Tone.COMMAND), new Segment("  " + value, Tone.MUTED));
             case MILESTONE -> List.of(new Segment("  ★ ", Tone.BRAND), new Segment(text, Tone.VALUE, false, url),
                     new Segment(" reached ", Tone.TEXT, false, url), new Segment(value, Tone.VALUE, false, url));
+            case REMINDER -> {
+                List<Segment> line = new ArrayList<>();
+                if (value != null) line.add(new Segment(value, Tone.BRAND, true, null));
+                line.add(new Segment(value != null ? " » " : "    ", Tone.MUTED));
+                line.addAll(FormattedText.parse(text, value != null ? Tone.TEXT : Tone.MUTED));
+                yield line;
+            }
         };
     }
 

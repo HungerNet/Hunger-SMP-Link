@@ -65,7 +65,7 @@ final class LinkReminders {
 
     private static List<LinkMessage> lines(String message) {
         List<LinkMessage> lines = new ArrayList<>();
-        for (String line : message.lines().toList()) lines.add(lines.isEmpty() ? LinkMessage.header(line) : LinkMessage.info(line));
+        for (String line : message.lines().toList()) lines.add(LinkMessage.reminder(line, lines.isEmpty()));
         return lines;
     }
 }

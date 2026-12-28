@@ -80,7 +80,8 @@ api-url: https://api.hungernet.dev/api/v1
 report-seconds: 60         # 30 to 120
 statistics: true           # false: only the player count; linking works either way
 announce-milestones: true  # tell everyone in the chat when a player reaches one
-# what players who haven't linked are told when they join; "" turns it off
+# what players who haven't linked are told when they join; "" turns it off.
+# takes colour codes: &a, &l, &#ff8800, ... Web addresses and /link can be clicked
 link-reminder-message: "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it."
 link-reminder-minutes: 30  # and how often again while they're on; 0: only when they join
 debug: false               # logs every request, never the token
