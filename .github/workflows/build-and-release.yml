@@ -118,6 +118,7 @@ jobs:
       - name: Boot test (real server, console, and a player where the client library knows the version)
         env:
           MINECRAFT: ${{ matrix.minecraft }}
+          FEAST_AND_FAMINE: 1.0-dev.15
           # PaperMC asks automated downloads to say who they are.
           BOOT_TEST_USER_AGENT: hungersmplink-ci (${{ github.server_url }}/${{ github.repository }})
         run: |
@@ -128,8 +129,15 @@ jobs:
             npm ci --prefix ci/player --ignore-scripts --no-audit --no-fund
             PLAYER=(--player ci/player/index.mjs)
           fi
+          # Purpur runs without Feast & Famine, the others with it.
+          OTHER=()
+          if [ "${{ matrix.server }}" != purpur ]; then
+            curl -sSfL --retry 3 -o FeastAndFamine.jar \
+              "https://github.com/HungerNet/Feast-and-Famine/releases/download/v$FEAST_AND_FAMINE/FeastAndFamine-$FEAST_AND_FAMINE.jar"
+            OTHER=(--feast-and-famine FeastAndFamine.jar)
+          fi
           python ci/boot_test.py --loader ${{ matrix.server }} --minecraft "$MINECRAFT" \
-            --jar "$(ls jar/HungerSMPLink-*.jar | head -1)" --java "$JAVA" "${PLAYER[@]}"
+            --jar "$(ls jar/HungerSMPLink-*.jar | head -1)" --java "$JAVA" "${PLAYER[@]}" "${OTHER[@]}"
 
       - name: Server console
         if: always()

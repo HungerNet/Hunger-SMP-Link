@@ -27,6 +27,8 @@ final class FakeApi implements AutoCloseable {
     volatile String token = TOKEN;
     /** Answers every request with this status while it isn't 0. */
     volatile int broken;
+    /** Answers Feast & Famine with this. */
+    volatile int faf = 200;
     /** Refuses reports that include this player. */
     volatile String refusedPlayer;
     /** The answer's {@code milestones} as JSON; null for an API that doesn't know them yet. */
@@ -65,6 +67,10 @@ final class FakeApi implements AutoCloseable {
         if (broken != 0) return new Object[] {broken, "{\"message\": \"Broken\"}"};
         if (!("Bearer " + token).equals(request.authorization())) {
             return new Object[] {401, "{\"message\": \"Unknown or replaced server token\"}"};
+        }
+        if (request.path().startsWith("/feast-and-famine")) {
+            if (faf != 200) return new Object[] {faf, "{\"message\": \"No\"}"};
+            return new Object[] {200, "{\"server\": \"Hunger SMP\"}"};
         }
         String[] parts = request.path().split("/");
         if (request.path().equals("/report")) {

@@ -67,6 +67,7 @@ public final class LinkService implements AutoCloseable {
     private final StatisticsTracker tracker;
     private final PlayerCommands players;
     private final LinkReminders reminders;
+    private final FeastAndFamine feastAndFamine;
     // Only used while reporting.
     private final WaitingMilestones waitingMilestones;
     /** Whose settings to ask for: a report came back with fewer players accepted, or they're hidden. */
@@ -106,16 +107,19 @@ public final class LinkService implements AutoCloseable {
         });
         this.players = new PlayerCommands(this, platform);
         this.reminders = new LinkReminders(this, platform);
+        this.feastAndFamine = new FeastAndFamine(this, platform, () -> later(this::feastAndFamine));
     }
 
     // Starting, reloading, stopping -----------------------------------------------------------
 
     public void start() {
         try {
+            FeastAndFamineShare.migrate(folder, log);
             config = Config.load(folder);
         } catch (IOException e) {
             log.error(e.getMessage() + ". Using the defaults until it's fixed and `smplink reload` is run.");
         }
+        feastAndFamine.find();
         connect();
         if (api == null) {
             log.warn("Not connected to HungerNet yet. Create a token under Admin > Minecraft on admin.hungernet.dev, "
@@ -124,6 +128,7 @@ public final class LinkService implements AutoCloseable {
         schedule();
         long poll = timing().pollMs();
         threads.scheduleWithFixedDelay(guarded(players::poll), poll, poll, TimeUnit.MILLISECONDS);
+        threads.scheduleWithFixedDelay(guarded(this::feastAndFamine), poll, poll, TimeUnit.MILLISECONDS);
         long joins = timing().joinsMs();
         threads.scheduleWithFixedDelay(guarded(() -> remind(Instant.now())), joins, joins, TimeUnit.MILLISECONDS);
     }
@@ -168,6 +173,7 @@ public final class LinkService implements AutoCloseable {
         ApiClient current = api;
         api = null;
         if (current != null) current.close();
+        feastAndFamine.close();
         try {
             threads.awaitTermination(2, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
@@ -254,7 +260,7 @@ public final class LinkService implements AutoCloseable {
         Platform.Online online = platform.online();
         try {
             ReportAnswer answer = current.report(new ServerReport(online.players(), online.maxPlayers(), platform.name(),
-                    platform.minecraftVersion(), version, batch));
+                    platform.minecraftVersion(), version, feastAndFamine.shown(), batch));
             tracker.sent(batch);
             if (answer.accepted() < batch.size()) batch.forEach(player -> toAsk.add(player.uuid()));
             answer.resend().forEach(tracker::again);
@@ -271,6 +277,18 @@ public final class LinkService implements AutoCloseable {
             int middle = batch.size() / 2;
             send(current, batch.subList(0, middle), milestones);
             send(current, batch.subList(middle, batch.size()), milestones);
+        }
+    }
+
+    /** What Feast &amp; Famine has to say since the last time. */
+    private void feastAndFamine() {
+        ApiClient current = api;
+        if (current == null) return;
+        Instant now = Instant.now();
+        try {
+            feastAndFamine.send(current, now);
+        } catch (ApiException e) {
+            if (current == api && !threads.isShutdown()) feastAndFamine.failed(e, now);
         }
     }
 
@@ -348,6 +366,10 @@ public final class LinkService implements AutoCloseable {
 
     StatisticsTracker tracker() {
         return tracker;
+    }
+
+    FeastAndFamine feastAndFamineStatus() {
+        return feastAndFamine;
     }
 
     String connectedTo() {

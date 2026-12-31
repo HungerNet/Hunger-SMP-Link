@@ -97,6 +97,8 @@ final class ConsoleCommands {
         } else {
             lines.add(LinkMessage.detail("Statistics", "off (config.yaml)"));
         }
+        String feastAndFamine = service.feastAndFamineStatus().status();
+        if (feastAndFamine != null) lines.add(LinkMessage.detail("Feast & Famine", feastAndFamine));
         lines.add(LinkMessage.detail("Version", service.version() + " on " + service.platform().name() + " " + service.platform().minecraftVersion()));
         lines.add(LinkMessage.link(service.config().apiUrl().toString(), service.config().apiUrl().toString()));
         return lines;

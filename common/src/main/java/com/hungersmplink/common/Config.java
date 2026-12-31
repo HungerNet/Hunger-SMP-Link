@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -18,7 +19,7 @@ import java.util.Set;
  * {@code /autogen/config.yaml}; an existing one is never overwritten.
  */
 public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean announceMilestones,
-                     String linkReminderMessage, int linkReminderMinutes, boolean debug) {
+                     String linkReminderMessage, int linkReminderMinutes, List<String> feastAndFamine, boolean debug) {
 
     public static final String DEFAULT_API_URL = "https://api.hungernet.dev/api/v1";
     /** The site shows a server as offline (or asks it directly) after three minutes without a report. */
@@ -27,10 +28,14 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
     static final String DEFAULT_LINK_REMINDER = "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it.";
     static final int MAX_LINK_REMINDER_MINUTES = 1_440;
 
+    /** What Feast &amp; Famine can show on the website. */
+    static final List<String> FEAST_AND_FAMINE = List.of("timings", "drops", "creatures", "world");
+    static final String FEAST_AND_FAMINE_KEY = "feast-and-famine";
+
     private static final Set<String> LOCAL = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
     public static Config defaults() {
-        return new Config(URI.create(DEFAULT_API_URL), 60, true, true, DEFAULT_LINK_REMINDER, 30, false);
+        return new Config(URI.create(DEFAULT_API_URL), 60, true, true, DEFAULT_LINK_REMINDER, 30, FEAST_AND_FAMINE, false);
     }
 
     /** @throws IOException with a message for the server's admin when the file can't be used */
@@ -59,6 +64,7 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
                 // Left empty it's off, with or without quotes; only a missing line means the default.
                 values.containsKey("link-reminder-message") ? text(values, "link-reminder-message", "") : DEFAULT_LINK_REMINDER,
                 number(values, "link-reminder-minutes", 30, 0, MAX_LINK_REMINDER_MINUTES),
+                shown(values),
                 yes(values, "debug", false));
     }
 
@@ -80,6 +86,19 @@ public record Config(URI apiUrl, int reportSeconds, boolean statistics, boolean 
         }
         if (scheme.equals("https") || (scheme.equals("http") && LOCAL.contains(host.toLowerCase(Locale.ROOT)))) return uri;
         throw new IOException("api-url must start with https:// (the server's token is sent to it)");
+    }
+
+    private static List<String> shown(Map<?, ?> values) throws IOException {
+        if (!values.containsKey(FEAST_AND_FAMINE_KEY)) return FEAST_AND_FAMINE;
+        Object value = values.get(FEAST_AND_FAMINE_KEY);
+        if (value == null) return List.of();
+        List<?> list = value instanceof List<?> several ? several : List.of(value);
+        for (Object part : list) {
+            if (!FEAST_AND_FAMINE.contains(String.valueOf(part))) {
+                throw new IOException(FEAST_AND_FAMINE_KEY + " must be a list of " + String.join(", ", FEAST_AND_FAMINE) + ", not " + part);
+            }
+        }
+        return FEAST_AND_FAMINE.stream().filter(list::contains).toList();
     }
 
     private static int number(Map<?, ?> values, String name, int fallback, int min, int max) throws IOException {

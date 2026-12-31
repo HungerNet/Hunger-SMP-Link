@@ -10,6 +10,9 @@ Connects the Hunger SMP Minecraft server to [HungerNet](https://hungernet.dev):
   the statistics Minecraft already keeps and the level each player has. Players can take theirs down with `/link hide`.
 * **Milestones.** When a player reaches one, such as 100 hours played or 1,000 mob kills,
   everyone on the server sees it in the chat, with a link to their page.
+* **Feast & Famine.** If the server runs the [mod](https://github.com/HungerNet/Feast-and-Famine),
+  hungersmp.com shows how it is set up and how the world is right now, and the Discord bot has its
+  news. There is nothing to set up.
 * **The live player count** and its history on [hungersmp.com/players](https://hungersmp.com/players).
 
 It's a server-side **Paper / Purpur / Folia** plugin and **Fabric** mod in one jar. Players
@@ -84,6 +87,8 @@ announce-milestones: true  # tell everyone in the chat when a player reaches one
 # takes colour codes: &a, &l, &#ff8800, ... Web addresses and /link can be clicked
 link-reminder-message: "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it."
 link-reminder-minutes: 30  # and how often again while they're on; 0: only when they join
+# what hungersmp.com shows of Feast & Famine, if it's on this server; []: nothing, and no news for the bot
+feast-and-famine: [timings, drops, creatures, world]
 debug: false               # logs every request, never the token
 ```
 
@@ -101,6 +106,8 @@ hides on Paper, Purpur or Folia. If a player left before that, it's announced wh
 | On `/link`, `/link hide`, `/unlink` | The player's name and UUID |
 | When a player joins, and every `link-reminder-minutes` while they're on | The player's UUID, to ask whether they're linked. Not with reminders turned off |
 | When a report wasn't accepted for everyone, and every 5 minutes for hidden players | The player's UUID, to ask whether their statistics are hidden |
+| With Feast & Famine (1.0-dev.15 or newer) on the server: when it changes, and every minute | How the mod is configured and the state of its world, as far as `feast-and-famine` allows. Never what comes next |
+| When something happens in it | Its news, such as a new state or a defeated Scourge, with the names of the players who took part |
 
 It never sends chat, positions, inventories or IP addresses. For someone who last played so long
 ago that the server forgot their name, it asks Mojang.

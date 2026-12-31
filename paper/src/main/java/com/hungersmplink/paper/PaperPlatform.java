@@ -56,6 +56,12 @@ final class PaperPlatform implements Platform {
     }
 
     @Override
+    public ClassLoader feastAndFamine() {
+        org.bukkit.plugin.Plugin plugin = Bukkit.getPluginManager().getPlugin("FeastAndFamine");
+        return plugin == null ? null : plugin.getClass().getClassLoader();
+    }
+
+    @Override
     public Path statisticsFolder() {
         Path known = statistics;
         if (known != null) return known;

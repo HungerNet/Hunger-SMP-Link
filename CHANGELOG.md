@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+* Feast & Famine: if the mod (1.0-dev.15 or newer) is on the same server, Hunger SMP Link sends how it
+  is set up and how its world is to hungersmp.com, and its news to the Discord bot. Until now the mod
+  needed a link and webhooks of its own; `smplink setup` is now enough for everything. Also `smplink
+  status` shows it.
+* `feast-and-famine` in `config.yaml` says what the site shows. A choice made in the mod's `link.yaml`
+  is taken over; otherwise everything is shown, and a config file from an earlier version needs no change.
+* If HungerNet can't be reached, the mod's news waits for up to an hour.
+
 ## 1.4.0
 
 * Link reminders: players who haven't linked a HungerNet account are told how when they join, and

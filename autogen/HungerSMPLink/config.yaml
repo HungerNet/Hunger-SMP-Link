@@ -25,6 +25,11 @@
 #   &m struck through, &k scrambled, and &r ends them all. Example: "&aType &l/link&r to join in"
 # link-reminder-minutes:
 #   How often they're told again, in minutes, up to 1440 (a day). With 0 only when they join.
+# feast-and-famine:
+#   With Feast & Famine 1.0-dev.15 or newer on this server, HungerNet gets its news for the Discord
+#   bot, and hungersmp.com shows what is listed here: timings (how long states last), drops (what
+#   kills are worth), creatures (how strong they are) and world (the state right now). With []
+#   nothing of it is sent.
 # debug:
 #   Log every request (never the token).
 
@@ -34,4 +39,5 @@ statistics: true
 announce-milestones: true
 link-reminder-message: "Your Minecraft account isn't linked to HungerNet yet. Type /link to link it."
 link-reminder-minutes: 30
+feast-and-famine: [timings, drops, creatures, world]
 debug: false

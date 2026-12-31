@@ -1,10 +1,11 @@
 # run: publish this version as a GitHub release when it reaches main and passes CI.
 run: true
-version: "1.4.0"
+version: "1.5.0"
 description: |
-  - Link reminders: players who haven't linked a HungerNet account are told how when they join, and
-    again every 30 minutes while they're on. To change that, add `link-reminder-message` and
-    `link-reminder-minutes` to `config.yaml`; with an empty message nobody is reminded.
-    The message takes colour codes such as `&a` and `&#ff8800`, and `/link` in it can be clicked.
+  - Feast & Famine (1.0-dev.15 or newer) on the same server needs no link of its own anymore: Hunger SMP
+    Link finds it, shows it on hungersmp.com and passes its news to the Discord bot. `smplink setup` is
+    enough for everything.
+  - `feast-and-famine` in `config.yaml` says what the site shows. What you chose in the mod's `link.yaml`
+    is taken over.
 
-  Updating: replace the jar and restart.
+  Updating: replace this jar and Feast & Famine's together, and restart.

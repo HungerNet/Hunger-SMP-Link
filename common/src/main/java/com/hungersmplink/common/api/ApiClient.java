@@ -59,12 +59,27 @@ public final class ApiClient implements AutoCloseable {
         body.addProperty("platform", clip(report.platform()));
         body.addProperty("minecraft_version", clip(report.minecraftVersion()));
         body.addProperty("mod_version", clip(report.modVersion()));
+        body.addProperty("feast_and_famine", report.feastAndFamine());
         JsonArray players = new JsonArray();
         for (PlayerReport player : report.players()) players.add(json(player));
         body.add("players", players);
         JsonObject answer = call("POST", "/report", body);
         return new ReportAnswer(text(answer, "server", "HungerNet"), count(answer.get("accepted"), report.players().size()),
                 Milestone.read(answer.get("milestones")), players(answer.get("resend")));
+    }
+
+    /** The configuration of Feast &amp; Famine and the state of its world, as that mod gives it. */
+    public void feastAndFamine(JsonObject snapshot) throws ApiException {
+        call("POST", "/feast-and-famine", snapshot);
+    }
+
+    /** What happened in its world, for the Discord bot. */
+    public void feastAndFamineEvents(List<JsonObject> events) throws ApiException {
+        JsonArray list = new JsonArray();
+        events.forEach(list::add);
+        JsonObject body = new JsonObject();
+        body.add("events", list);
+        call("POST", "/feast-and-famine/events", body);
     }
 
     public LinkCode linkCode(UUID player, String name) throws ApiException {
@@ -106,7 +121,7 @@ public final class ApiClient implements AutoCloseable {
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/json")
                 .header("User-Agent", userAgent)
-                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
         HttpResponse<String> response;
         try {
@@ -170,7 +185,7 @@ public final class ApiClient implements AutoCloseable {
         return players;
     }
 
-    static String text(JsonObject object, String name, String fallback) {
+    public static String text(JsonObject object, String name, String fallback) {
         JsonElement value = object == null ? null : object.get(name);
         return value != null && value.isJsonPrimitive() ? value.getAsString() : fallback;
     }

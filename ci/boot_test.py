@@ -21,6 +21,9 @@ Then, over the real server console:
 10. a revoked token is reported once, with what to do about it;
 11. the server stops cleanly, the token is in no log, and only its owner can read its file.
 
+With ``--feast-and-famine <jar>`` that mod is on the server too, and what it does must arrive; without
+it the reports say that it isn't there.
+
 Requires only the standard library. Exit code 0 = pass.
 """
 
@@ -99,6 +102,8 @@ class HungerNet(ThreadingHTTPServer):
         self.hidden: set[str] = set()
         self.codes: dict[str, dict] = {}
         self.milestones: list = []  # for the next answer to a report
+        self.snapshots: list[dict] = []  # of Feast & Famine
+        self.news: list[dict] = []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -145,6 +150,12 @@ class Handler(BaseHTTPRequestHandler):
             milestones, net.milestones = net.milestones, []
             accepted = sum(player["uuid"] not in net.hidden for player in body["players"])
             return self.answer(200, {"server": SERVER_NAME, "accepted": accepted, "milestones": milestones})
+        if (self.command, path) == ("POST", "/feast-and-famine"):
+            net.snapshots.append(body)
+            return self.answer(200, {"server": SERVER_NAME})
+        if (self.command, path) == ("POST", "/feast-and-famine/events"):
+            net.news += body["events"]
+            return self.answer(200, {"server": SERVER_NAME})
         if (self.command, path) == ("POST", "/link-codes"):
             net.codes[body["uuid"]] = body
             return self.answer(201, {"code": "BCDF-2345", "url": "https://account.hungernet.dev/minecraft#code=BCDF-2345",
@@ -242,6 +253,26 @@ def connection_checks(server: Server, net: HungerNet, args) -> None:
           f"the report names the server software ({report['platform']} {report['minecraft_version']})")
     check((report["online"], report["max_players"]) == (0, 7), "the report has the player count")
     check(net.refused == 0, "every request carried the token")
+
+
+def feast_and_famine_checks(server: Server, net: HungerNet, args) -> None:
+    if not args.feast_and_famine:
+        check(all(report["feast_and_famine"] is False for report in net.reports) and not net.snapshots,
+              "without Feast & Famine the reports say so")
+        return
+    server.wait_for(r"Found Feast & Famine", 5)
+    first = net.wait_for(lambda: net.snapshots, 30, "how Feast & Famine is configured")[0]
+    check(all(report["feast_and_famine"] is True for report in net.reports), "the reports say Feast & Famine is there")
+    check(first["format"] == 1 and first["timings"] and first["world"], "its configuration and world arrive")
+    check(first["drops"] is None and first["creatures"] is None, "but not what config.yaml leaves out")
+    seen = len(net.snapshots)
+    server.wait_for(r"World state is now|Famine", 15, server.send("faf state set famine_2"))
+    news = net.wait_for(lambda: next((n for n in list(net.news) if n["event"] == "faf_state_changed"), None), 20, "its news")
+    check(news["world"]["state"]["id"] == "famine_2", "a new state is news")
+    net.wait_for(lambda: any(s["world"]["state"] == "famine_2" for s in net.snapshots[seen:]), 20, "the new world")
+    check(True, "and the site gets the new world without waiting for the next minute")
+    server.wait_for(r"Feast & Famine\s+\S+, sent \d+ s ago", 15, server.send("smplink status"))
+    check(len({n["event_id"] for n in net.news}) == len(net.news), "no news arrives twice")
 
 
 def statistics_folder(workdir: Path, args) -> Path:
@@ -468,6 +499,7 @@ def main() -> int:
     parser.add_argument("--workdir", type=Path, default=Path("boot-server"))
     parser.add_argument("--cache", type=Path, help="keep downloaded servers here")
     parser.add_argument("--player", type=Path, help="ci/player/index.mjs, to also test with a client in the game")
+    parser.add_argument("--feast-and-famine", type=Path, help="the Feast & Famine jar, to test both together")
     parser.add_argument("--boot-timeout", type=float, default=600)
     args = parser.parse_args()
     # Console lines quoted in results contain symbols a Windows console code page can't encode.
@@ -500,6 +532,10 @@ def main() -> int:
     target = workdir / ("plugins" if plugin else "mods")
     target.mkdir(exist_ok=True)
     shutil.copy(args.jar, target / args.jar.name)
+    other = target / "FeastAndFamine.jar"
+    other.unlink(missing_ok=True)
+    if args.feast_and_famine:
+        shutil.copy(args.feast_and_famine, other)
 
     net = HungerNet()
     folder = workdir / ("plugins/HungerSMPLink" if plugin else "config/HungerSMPLink")
@@ -508,12 +544,14 @@ def main() -> int:
     shutil.rmtree(workdir / "world", ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "config.yaml").write_text(f"api-url: {net.url}\nreport-seconds: 30\n"
+                                        "feast-and-famine: [timings, world]\n"
                                         "link-reminder-message: \"&#12ab34Your account isn't linked to HungerNet yet.&r Type &l/link\"\n")
 
     server = Server(workdir, args.java, args.memory)
     try:
         server.wait_for(r"Done \(", args.boot_timeout)
         connection_checks(server, net, args)
+        feast_and_famine_checks(server, net, args)
         statistics_checks(server, net, workdir, args)
         command_checks(server, args)
         command_block_checks(server)

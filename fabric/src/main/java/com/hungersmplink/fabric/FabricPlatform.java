@@ -2,6 +2,7 @@ package com.hungersmplink.fabric;
 
 import com.hungersmplink.common.Platform;
 import com.hungersmplink.common.message.LinkMessage;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -56,6 +57,12 @@ final class FabricPlatform implements Platform {
             names.put(player.getUUID(), player.getName().getString());
         }
         return new Online(names.size(), server.getPlayerList().getMaxPlayers(), names, Set.of());
+    }
+
+    /** All mods share one class loader. */
+    @Override
+    public ClassLoader feastAndFamine() {
+        return FabricLoader.getInstance().isModLoaded("feastandfamine") ? getClass().getClassLoader() : null;
     }
 
     @Override

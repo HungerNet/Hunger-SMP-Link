@@ -10,6 +10,7 @@ Minecraft version (1.21.11, 26.1.2, 26.2, 26.3, 26.4, 26.4.1). It is built the s
 common/                 everything that isn't loader-specific, + tests
   LinkService           the reporting loop, connecting, trouble and recovery
   PlayerCommands        /link and /unlink      ConsoleCommands   smplink
+  FeastAndFamine        what that mod is doing, if it's on the server, for the site and the Discord bot
   LinkReminders         tells players who haven't linked, on joining and while they're on
   api/                  ApiClient: HungerNet's /minecraft/bridge   Milestone: what an answer may put in the chat
   stats/                StatisticsTracker: reads the world's stats folder, notices changes
@@ -76,7 +77,7 @@ The version comes from `version.yaml`.
 |---|---|
 | `test` | `./gradlew :common:test -Plink.commonOnly` |
 | `build` | `./gradlew build`; uploads the universal jar with `target.json` |
-| `boot` | the **same jar** on Paper, Purpur, Folia and Fabric for every supported Minecraft version, with `ci/boot_test.py`. Folia 26.4.x is skipped until Folia publishes it |
+| `boot` | the **same jar** on Paper, Purpur, Folia and Fabric for every supported Minecraft version, with `ci/boot_test.py`. Folia 26.4.x is skipped until Folia publishes it. All but Purpur also have Feast & Famine (`--feast-and-famine <jar>`) |
 | `publish` | on push to `main` with `run: true` in `version.yaml`: a GitHub release with the jar. A version that's already released is skipped |
 
 To release: set `version`, `description` and `run: true` in `version.yaml`, add the version to

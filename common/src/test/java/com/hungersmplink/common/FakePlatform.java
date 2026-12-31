@@ -55,6 +55,13 @@ final class FakePlatform implements Platform {
         return new Online(online.size() - vanished.size(), maxPlayers, Map.copyOf(online), Set.copyOf(vanished));
     }
 
+    volatile ClassLoader feastAndFamine;
+
+    @Override
+    public ClassLoader feastAndFamine() {
+        return feastAndFamine;
+    }
+
     @Override
     public Path statisticsFolder() {
         return folder.resolve("world").resolve(stats);

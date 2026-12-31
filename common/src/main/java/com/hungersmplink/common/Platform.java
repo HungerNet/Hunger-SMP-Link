@@ -31,6 +31,11 @@ public interface Platform {
 
     Online online();
 
+    /** The class loader of Feast &amp; Famine, or null when it isn't on this server. */
+    default ClassLoader feastAndFamine() {
+        return null;
+    }
+
     /** The world's folder with a {@code <uuid>.json} per player. It may not exist yet. */
     Path statisticsFolder();
 

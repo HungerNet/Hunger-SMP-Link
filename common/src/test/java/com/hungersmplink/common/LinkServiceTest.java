@@ -1,5 +1,6 @@
 package com.hungersmplink.common;
 
+import com.feastandfamine.api.FeastAndFamineApi;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.hungersmplink.common.message.LinkMessage;
@@ -612,5 +613,111 @@ class LinkServiceTest {
         } catch (InterruptedException e) {
             throw new AssertionError(e);
         }
+    }
+
+    // Feast & Famine
+
+    private static String faf(String state, int age, boolean paused) {
+        return "{\"format\": 1, \"mod_version\": \"1.0-dev.15\", \"timings\": {\"a\": null}, \"drops\": {}, \"creatures\": {}, \"world\": {\"state\": \""
+                + state + "\", \"age_seconds\": " + age + ", \"paused\": " + paused + "}}";
+    }
+
+    private void withFeastAndFamine() {
+        FeastAndFamineApi.snapshot = faf("balance", 5, false);
+        platform.feastAndFamine = getClass().getClassLoader();
+    }
+
+    private JsonObject lastFaf() {
+        return api.to("/feast-and-famine").getLast().body();
+    }
+
+    @Test
+    void feastAndFamineIsSentWhenItChangesAndOnceAMinute() throws Exception {
+        withFeastAndFamine();
+        start(FakeApi.TOKEN);
+        eventually(() -> api.to("/feast-and-famine").size() == 1, "the snapshot");
+        assertTrue(lastFaf().getAsJsonObject("timings").get("a").isJsonNull(), "as the mod gave it");
+        FeastAndFamineApi.snapshot = faf("balance", 9, false);
+        Thread.sleep(300);
+        assertEquals(1, api.to("/feast-and-famine").size(), "time alone is no news");
+
+        FeastAndFamineApi.snapshot = faf("balance", 9, true);
+        eventually(() -> api.to("/feast-and-famine").size() == 2, "the pause, which nobody is told of");
+        FeastAndFamineApi.snapshot = faf("plenty", 0, true);
+        FeastAndFamineApi.CHANGES.forEach(Runnable::run);
+        eventually(() -> lastFaf().getAsJsonObject("world").get("state").getAsString().equals("plenty"), "the new state");
+
+        service.report();
+        assertTrue(api.to("/report").getLast().body().get("feast_and_famine").getAsBoolean());
+        String status = plain(service.console("status"));
+        assertTrue(status.contains("1.0-dev.15, sent "), status);
+        service.close();
+        assertEquals(0, FeastAndFamineApi.CHANGES.size() + FeastAndFamineApi.EVENTS.size());
+    }
+
+    @Test
+    void newsArriveInOrderOnceHungerNetCanBeReached() throws Exception {
+        withFeastAndFamine();
+        start(FakeApi.TOKEN);
+        eventually(() -> api.to("/feast-and-famine").size() == 1, "the snapshot");
+        for (int i = 0; i < 120; i++) for (var listener : FeastAndFamineApi.EVENTS) listener.accept("{\"event\": \"e" + i + "\", \"message\": null}");
+        eventually(() -> sentEvents().size() >= 120, "the news");
+        assertEquals(IntStream.range(0, 120).mapToObj(i -> "e" + i).toList(), sentEvents());
+
+        api.faf = 422;
+        FeastAndFamineApi.EVENTS.forEach(listener -> listener.accept("{\"event\": \"bad\"}"));
+        eventually(() -> log.stream().anyMatch(line -> line.contains("didn't accept news")), "the refusal");
+        api.faf = 200;
+        FeastAndFamineApi.EVENTS.forEach(listener -> listener.accept("{\"event\": \"good\"}"));
+        eventually(() -> sentEvents().contains("good"), "the next one");
+        assertEquals(1, sentEvents().stream().filter("bad"::equals).count());
+
+        api.faf = 500;
+        FeastAndFamineApi.EVENTS.forEach(listener -> listener.accept("{\"event\": \"late\"}"));
+        eventually(() -> plain(service.console("status")).contains("didn't accept Feast & Famine (500"), "the problem");
+        api.faf = 200;
+        service.console("setup", FakeApi.TOKEN); // a new connection doesn't wait
+        eventually(() -> sentEvents().size() == 124, "the one that waited");
+        assertEquals("late", sentEvents().getLast());
+    }
+
+    private List<String> sentEvents() {
+        return api.to("/feast-and-famine/events").stream().flatMap(request -> request.body().getAsJsonArray("events").asList().stream())
+                .map(event -> event.getAsJsonObject().get("event").getAsString()).toList();
+    }
+
+    @Test
+    void onlyWhatConfigAllowsIsShown() throws Exception {
+        withFeastAndFamine();
+        Files.createDirectories(folder.resolve("FeastAndFamine/storage/backups/before-1.0-dev.15"));
+        Files.writeString(folder.resolve("FeastAndFamine/storage/backups/before-1.0-dev.15/link.yaml"), "share: { drops: false, creatures: true }\n");
+        start(FakeApi.TOKEN);
+        eventually(() -> api.to("/feast-and-famine").size() == 1, "the snapshot");
+        assertTrue(lastFaf().get("drops").isJsonNull());
+        assertTrue(lastFaf().get("creatures").isJsonObject());
+        String config = Files.readString(config().resolve("config.yaml"));
+        assertTrue(config.contains("feast-and-famine: [timings, creatures, world]"), config);
+
+        Files.writeString(config().resolve("config.yaml"), "api-url: " + api.url() + "\nfeast-and-famine: []\n");
+        service.console("reload");
+        FeastAndFamineApi.EVENTS.forEach(listener -> listener.accept("{\"event\": \"x\"}"));
+        service.report();
+        assertFalse(api.to("/report").getLast().body().get("feast_and_famine").getAsBoolean());
+        Thread.sleep(200);
+        assertEquals(1, api.to("/feast-and-famine").size());
+        assertEquals(List.of(), sentEvents());
+        FeastAndFamineShare.migrate(config(), (level, message) -> {});
+        assertTrue(Files.readString(config().resolve("config.yaml")).endsWith("feast-and-famine: []\n"), "the owner's choice stays");
+    }
+
+    @Test
+    void anOldFeastAndFamineIsNamedAndOneThatIsMissingIsNot() throws Exception {
+        start(FakeApi.TOKEN);
+        service.report();
+        assertFalse(api.to("/report").getLast().body().get("feast_and_famine").getAsBoolean());
+        assertFalse(plain(service.console("status")).contains("Feast"));
+        platform.feastAndFamine = ClassLoader.getPlatformClassLoader();
+        eventually(() -> plain(service.console("status")).contains("too old"), "the version it needs");
+        assertEquals(1, log.stream().filter(line -> line.contains("too old")).count());
     }
 }
